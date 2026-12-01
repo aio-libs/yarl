@@ -185,7 +185,7 @@ def patched_env(
     cython_line_tracing_requested: bool,
     original_source_directory: Path | None = None,
     temporary_build_directory: Path | None = None,
-) -> _c.Iterator[None]:
+) -> _c.Generator[None]:
     """Temporary set given env vars.
 
     :param env: tmp env vars to set
@@ -222,6 +222,11 @@ def patched_env(
                 # Cython-specific settings:
                 '-DCYTHON_TRACE=1',
                 '-DCYTHON_TRACE_NOGIL=1',
+                # Cython defaults this on for CPython 3.13+, routing
+                # tracing through sys.monitoring, which the
+                # Cython.Coverage plugin cannot consume. Ask for the
+                # legacy tracing hooks instead:
+                '-DCYTHON_USE_SYS_MONITORING=0',
             )
             if cython_line_tracing_requested
             # Release mode:

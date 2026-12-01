@@ -9,6 +9,7 @@ GPG
 IPv
 PRs
 PYX
+Pydantic
 Towncrier
 Twitter
 UTF
@@ -19,6 +20,8 @@ armv
 ascii
 backend
 backends
+backtick
+bidi
 boolean
 booleans
 bools
@@ -41,6 +44,7 @@ hardcoded
 hostless
 hostnames
 ignorable
+lowercased
 macOS
 mailto
 manylinux
@@ -76,5 +80,6 @@ uncompiled
 unencoded
 unobvious
 unquoter
+userinfo
 v1
 yarl
