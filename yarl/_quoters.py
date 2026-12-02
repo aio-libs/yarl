@@ -15,20 +15,36 @@ FRAGMENT_QUOTER = _Quoter(safe="?/:@", requote=False)
 FRAGMENT_REQUOTER = _Quoter(safe="?/:@")
 # WHATWG mode keeps a "%" that does not start a "%XX" escape in parsed URLs,
 # and "\\" as written: _backslashes() has read it as "/" where the URL is
-# special, and "%5C" must stay encoded.
+# special, and "%5C" must stay encoded. It also keeps the characters that
+# RFC 3986 encodes and the WHATWG percent-encode set of each component does
+# not have (WHATWG_PATH_CHARS and so on), and their escapes stay encoded.
+WHATWG_PATH_CHARS = "\\[]|"
+WHATWG_QUERY_CHARS = "\\[]^|{}`"
+WHATWG_FRAGMENT_CHARS = "\\#[]^|{}"
 WHATWG_PATH_REQUOTER = _Quoter(
-    safe="@:", protected=":/@!$&'()*+,;=\\", keep_invalid_pct=True
+    safe="@:",
+    protected=":/@!$&'()*+,;=" + WHATWG_PATH_CHARS,
+    keep_invalid_pct=True,
 )
 WHATWG_QUERY_REQUOTER = _Quoter(
-    safe="?/:@", protected="=+&;\\", qs=True, keep_invalid_pct=True
+    safe="?/:@",
+    protected="=+&;" + WHATWG_QUERY_CHARS,
+    qs=True,
+    keep_invalid_pct=True,
 )
-WHATWG_FRAGMENT_REQUOTER = _Quoter(safe="?/:@", protected="\\", keep_invalid_pct=True)
+WHATWG_FRAGMENT_REQUOTER = _Quoter(
+    safe="?/:@", protected=WHATWG_FRAGMENT_CHARS, keep_invalid_pct=True
+)
 
-# WHATWG mode keeps "\\" in the query and the fragment when it builds them
-# from decoded values, as the parser does.
-WHATWG_QUERY_QUOTER = _Quoter(safe="?/:@\\", protected="=+&;", qs=True, requote=False)
-WHATWG_QUERY_PART_QUOTER = _Quoter(safe="?/:@\\", qs=True, requote=False)
-WHATWG_FRAGMENT_QUOTER = _Quoter(safe="?/:@\\", requote=False)
+# WHATWG mode keeps the same characters in the query and the fragment when it
+# builds them from decoded values, as the parser does.
+WHATWG_QUERY_QUOTER = _Quoter(
+    safe="?/:@" + WHATWG_QUERY_CHARS, protected="=+&;", qs=True, requote=False
+)
+WHATWG_QUERY_PART_QUOTER = _Quoter(
+    safe="?/:@" + WHATWG_QUERY_CHARS, qs=True, requote=False
+)
+WHATWG_FRAGMENT_QUOTER = _Quoter(safe="?/:@" + WHATWG_FRAGMENT_CHARS, requote=False)
 
 UNQUOTER = _Unquoter()
 PATH_SAFE_UNQUOTER = _Unquoter(ignore="/%")

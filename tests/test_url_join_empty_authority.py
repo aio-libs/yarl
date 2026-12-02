@@ -90,7 +90,7 @@ def test_join_whatwg_space_in_host_rejected() -> None:
     [
         ("///a/%41", "file:///a/A"),
         ("////server/%41", "file:////server/A"),
-        ("///[::1]/x", "file:///%5B::1%5D/x"),
+        ("///[::1]/x", "file:///[::1]/x"),
         # A space before the query is part of the file name.
         ("///a/%41 ?q", "file:///a/A%20?q"),
         ("///C|/a ?q", "file:///C:/a%20?q"),
@@ -105,6 +105,8 @@ def test_join_file_base_keeps_empty_authority(reference: str, expected: str) -> 
     [
         ("///%5Bu%5D@h/old", "http://%5Bu%5D@h/new"),
         ("///h/old", "http://h/new"),
+        # WHATWG mode keeps "[" in the path as written.
+        ("///[::1]/old", "http://[::1]/new"),
     ],
 )
 def test_join_whatwg_edited_reference(reference: str, expected: str) -> None:
@@ -112,11 +114,10 @@ def test_join_whatwg_edited_reference(reference: str, expected: str) -> None:
     assert str(URL("http://example.org/").join(url)) == expected
 
 
-@pytest.mark.parametrize("reference", ["///[::1]/old", "///%5B::1%5D/old"])
-def test_join_whatwg_edited_reference_ip_literal_rejected(reference: str) -> None:
+def test_join_whatwg_edited_reference_ip_literal_rejected() -> None:
     # with_name() drops the path as written, so the host is read from the
-    # quoted path, where "[" and "%5B" look the same; both are rejected.
-    url = URL(reference).with_name("new")
+    # quoted path, where "%5B" stays encoded and is rejected.
+    url = URL("///%5B::1%5D/old").with_name("new")
     with pytest.raises(ValueError):
         URL("http://example.org/").join(url)
 
