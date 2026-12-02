@@ -3063,7 +3063,13 @@ class URL:
             assert path is not None
         if not self._scheme and not self._netloc:
             path = _encode_relative_colon(path, self._mode)
-        if "%" in self._query and _WHATWG_QUERY_PCT_RE.search(self._query):
+        if not self._query:
+            query_string = ""
+        elif (
+            "%" in self._query
+            and ("%3" in self._query or _WHATWG_QUERY_PCT_RE.search(self._query))
+            or ";" in self._query
+        ):
             query_string = _human_query(self._query)
         else:
             # A name without "=" and an empty pair stay as they are written,
@@ -3076,8 +3082,12 @@ class URL:
                     query_parts.append("")
                     continue
                 k, v = next(pairs)
+                if (equals := raw_pair.count("=")) > 1:
+                    # "=" in a value stays as it is written, see _human_pair().
+                    query_parts.append(_human_pair(raw_pair))
+                    continue
                 k = cast(str, human_quote(k, "#&+;="))
-                if "=" in raw_pair:
+                if equals:
                     query_parts.append(f"{k}={human_quote(v, '#&+;=')}")
                 else:
                     query_parts.append(k)
@@ -3236,6 +3246,9 @@ _WHATWG_QUERY_CHARS_RE = re.compile(f"[{re.escape(WHATWG_QUERY_CHARS)}]")
 _WHATWG_FRAGMENT_CHARS_RE = re.compile(f"[{re.escape(WHATWG_FRAGMENT_CHARS)}]")
 _WHATWG_PATH_PCT_RE = re.compile("(%(?:5[B-D]|7C))", re.IGNORECASE)
 _WHATWG_QUERY_PCT_RE = re.compile("(%(?:5[B-E]|60|7[B-D]))", re.IGNORECASE)
+# The escapes that human_repr() keeps in the query: those above, "%3B" and
+# "%3D", whose decoded ";" and "=" would read as written ones.
+_HUMAN_QUERY_PCT_RE = re.compile("(%(?:3[BD]|5[B-E]|60|7[B-D]))", re.IGNORECASE)
 _WHATWG_FRAGMENT_PCT_RE = re.compile("(%(?:23|5[B-E]|7[B-D]))", re.IGNORECASE)
 
 
@@ -3262,16 +3275,26 @@ def _human_kept(
 def _human_query(raw: str) -> str:
     """Return the query of human_repr() for a raw query with kept escapes.
 
+    Kept are the escapes of WHATWG mode, see _WHATWG_QUERY_PCT_RE, and the
+    escapes of "=" and ";", which stay apart from a literal "=" and ";".
+
     The pairs are split as query_to_pairs() does, see _human_kept(). A name
     without "=" and an empty pair stay as they are written, so that the
     query of human_repr() is the same query.
     """
-    return "&".join(
-        "=".join(
-            _human_kept(part, "#&+;=", _WHATWG_QUERY_PCT_RE, UNQUOTER_PLUS)
-            for part in pair.split("=", 1)
-        )
-        for pair in raw.split("&")
+    return "&".join(_human_pair(pair) for pair in raw.split("&"))
+
+
+def _human_pair(raw: str) -> str:
+    """Return a query pair of human_repr(), see _human_query().
+
+    The pair is split at the first "=" as query_to_pairs() does. A literal
+    "=" or ";" and the escapes "%3D" and "%3B" stay as they are written, as
+    do the escapes that WHATWG mode keeps, so that the pair is the same pair.
+    """
+    return "=".join(
+        _human_kept(part, "#&+", _HUMAN_QUERY_PCT_RE, UNQUOTER_PLUS)
+        for part in raw.split("=", 1)
     )
 
 

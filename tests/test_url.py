@@ -2652,6 +2652,12 @@ def test_human_repr_delimiters() -> None:
         ("?a=1&&b=%2F", "?a=1&&b=/"),
         ("?&a", "?&a"),
         ("?a&", "?a&"),
+        ("?a;b=c", "?a;b=c"),
+        ("?a=b=c", "?a=b=c"),
+        ("?a==", "?a=="),
+        ("?a=b;c", "?a=b;c"),
+        ("?%3D=%3B&a%3Bb=c%3Dd", "?%3D=%3B&a%3Bb=c%3Dd"),
+        ("?a=b=%2F;c", "?a=b=/;c"),
     ],
 )
 def test_human_repr_query_as_written(query: str, expected: str, mode: Mode) -> None:

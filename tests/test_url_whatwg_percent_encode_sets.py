@@ -109,7 +109,9 @@ def test_human_repr_query_pairs() -> None:
     assert url.human_repr() == "http://h/?a%5B&&k=%2B "
 
 
-@pytest.mark.parametrize("query", ["?a%5B", "?a%5B&&b", "?&a=%5B&", "?=%5B"])
+@pytest.mark.parametrize(
+    "query", ["?a%5B", "?a%5B&&b", "?&a=%5B&", "?=%5B", "?a=%5B=%3D;b", "?a;%5B=%3B"]
+)
 def test_human_repr_query_pairs_as_written(query: str) -> None:
     url = URL(f"http://h/{query}")
     assert url.human_repr() == f"http://h/{query}"
