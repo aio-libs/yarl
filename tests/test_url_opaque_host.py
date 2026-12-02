@@ -116,7 +116,7 @@ def test_build_uppercase_scheme() -> None:
     assert str(URL.build(scheme="HTTP", host="Ñ")) == "HTTP://xn--ida"
     url = URL.build(scheme="HTTP", host="h", query_string="q")
     assert str(url) == "HTTP://h/?q"
-    assert url.human_repr() == "HTTP://h/?q="
+    assert url.human_repr() == "HTTP://h/?q"
     assert url.with_host("Ñ").host == "ñ"
 
 

@@ -85,6 +85,8 @@ from ._quoters import (
     WHATWG_FRAGMENT_CHARS,
     WHATWG_FRAGMENT_QUOTER,
     WHATWG_FRAGMENT_REQUOTER,
+    WHATWG_OPAQUE_PATH_CHARS,
+    WHATWG_OPAQUE_PATH_REQUOTER,
     WHATWG_PATH_CHARS,
     WHATWG_PATH_REQUOTER,
     WHATWG_QUERY_CHARS,
@@ -602,6 +604,39 @@ def _is_special_authority_path(scheme: str, path: str, mode: Mode) -> bool:
     return mode is _WHATWG and scheme in SCHEME_REQUIRES_HOST and path.lstrip("/") != ""
 
 
+def _is_opaque_path(scheme: str, netloc: str, path: str, empty: int) -> bool:
+    """Tell if the path of a WHATWG mode URL is an opaque path.
+
+    The WHATWG URL Standard gives a URL whose scheme is not special, which has
+    no authority and whose path does not start with "/", such as "sc:a b" or
+    "mailto:a@b", an opaque path, which keeps more characters as written, see
+    WHATWG_OPAQUE_PATH_CHARS.
+    """
+    return bool(
+        scheme
+        and not netloc
+        and path[:1] != "/"
+        and scheme not in SPECIAL_SCHEMES
+        and not empty & EMPTY_AUTHORITY
+    )
+
+
+def _derived_opaque_path(path: str) -> str:
+    """Return path, made from an opaque path, as WHATWG mode stores it.
+
+    Parsing, parent, with_suffix() and join() can turn an opaque path into
+    one that starts with "/", which is not opaque and must not have the
+    characters only an opaque path keeps as written, or into one that ends
+    with a space, which "?", "#" or the end of the URL string would make
+    "%20" or drop when it is parsed again.
+    """
+    if path[:1] == "/":
+        return _WHATWG_OPAQUE_ONLY_RE.sub(_pct_encode_match, path)
+    if path[-1:] == " ":
+        return f"{path[:-1]}%20"
+    return path
+
+
 def _backslashes(url_str: str) -> tuple[str, bool]:
     """Handle "\\" in a URL string before it is parsed in WHATWG mode.
 
@@ -779,7 +814,17 @@ def _encode_url(url_str: str, mode: Mode, backslashes: bool = True) -> "URL":
     if path:
         # WHATWG mode keeps a "%" that does not start a "%XX" escape, RFC
         # mode encodes it as "%25"
-        path = (WHATWG_PATH_REQUOTER if mode is _WHATWG else PATH_REQUOTER)(path)
+        if mode is not _WHATWG:
+            path = PATH_REQUOTER(path)
+        elif _is_opaque_path(scheme, netloc, path, empty):
+            # The URL string has no trailing spaces, so a space at the end
+            # of the path comes before "?" or "#", and WHATWG writes it as
+            # "%20": "sc:a  ?q" is "sc:a %20?q". It stays so when the query
+            # or the fragment is removed. The quoter drops a lone surrogate,
+            # which can leave a path that starts with "/" and is not opaque.
+            path = _derived_opaque_path(WHATWG_OPAQUE_PATH_REQUOTER(path))
+        else:
+            path = WHATWG_PATH_REQUOTER(path)
         if "." in path and (netloc or (mode is _WHATWG and scheme == "file")):
             # A file URL always has an authority in WHATWG mode, also an
             # empty one, and its path is absolute: "file:///a/../b" and
@@ -2012,6 +2057,11 @@ class URL:
         if not (path := "/".join(parts[:-1])) and self._scheme == "file":
             # A file URL has a path in WHATWG mode, "/" at least.
             path = _empty_path(self._scheme, self._mode)
+        elif self._mode is _WHATWG and _is_opaque_path(
+            self._scheme, self._netloc, path, authority_empty
+        ):
+            # "sc:a /b" has the parent "sc:a %20".
+            path = _derived_opaque_path(path)
         return from_parts(
             self._scheme,
             self._netloc,
@@ -2159,6 +2209,21 @@ class URL:
             # only for a file URL is "localhost" dropped, and the path of a
             # file URL is not empty.
             return _moved_url(self, lower_scheme, self._mode)
+        if (
+            not lower_scheme
+            and self._mode is _WHATWG
+            and _is_opaque_path(self._scheme, netloc, self._path, self._empty)
+        ):
+            # A relative reference has no opaque path, see _is_opaque_path().
+            return from_parts(
+                "",
+                netloc,
+                _WHATWG_OPAQUE_ONLY_RE.sub(_pct_encode_match, self._path),
+                self._query,
+                self._fragment,
+                self._mode,
+                self._empty,
+            )
         return from_parts(
             lower_scheme,
             netloc,
@@ -2699,6 +2764,12 @@ class URL:
             if parts[0] == "/":
                 parts[0] = ""  # replace leading '/'
 
+        path = "/".join(parts)
+        if self._mode is _WHATWG and _is_opaque_path(
+            self._scheme, netloc, path, self._empty
+        ):
+            # "sc:a .txt" without its suffix is "sc:a %20".
+            path = _derived_opaque_path(path)
         query = self._query if keep_query else ""
         fragment = self._fragment if keep_fragment else ""
         if empty := self._empty:
@@ -2706,15 +2777,13 @@ class URL:
             return from_parts(
                 self._scheme,
                 netloc,
-                "/".join(parts),
+                path,
                 query,
                 fragment,
                 self._mode,
                 empty,
             )
-        return from_parts(
-            self._scheme, netloc, "/".join(parts), query, fragment, self._mode
-        )
+        return from_parts(self._scheme, netloc, path, query, fragment, self._mode)
 
     def join(self, url: "URL") -> "URL":
         """Join URLs
@@ -2756,6 +2825,11 @@ class URL:
         if self._mode is not _WHATWG and url._mode is _WHATWG:
             # RFC 3986 mode does not allow what WHATWG mode keeps as written.
             url = _rfc_reference(url)
+        elif url._scheme and _is_opaque_path(
+            url._scheme, url._netloc, url._path, url._empty
+        ):
+            # "svn:a b" against "svn://h/" is merged as "svn://h/a%20b".
+            url = _hierarchical_reference(url)
 
         if (
             not self._netloc
@@ -2898,6 +2972,9 @@ class URL:
                         # leading "/": "sd/../i" is "/i".
                         else remove_dot_segments(path)
                     )
+                    if not self._netloc and self._mode is _WHATWG:
+                        # "svn:.//a b/x" and "svn:d" give "svn:/a%20b/d".
+                        path = _derived_opaque_path(path)
         else:
             path = orig_path
 
@@ -2965,6 +3042,9 @@ class URL:
                         # leading "/": "sd/../i" is "/i".
                         else remove_dot_segments(path)
                     )
+                    if not has_authority and self._mode is _WHATWG:
+                        # "svn:.//a b/x" and "svn:d" give "svn:/a%20b/d".
+                        path = _derived_opaque_path(path)
         else:
             path = orig_path
 
@@ -3043,13 +3123,22 @@ class URL:
         # mode keeps, see WHATWG_PATH_CHARS, and the escapes of reserved
         # characters, see _HUMAN_PATH_PCT_RE. An empty path stays empty where
         # str() keeps it so, see __str__().
+        # An opaque path keeps " " and others as written, and their escapes
+        # too, see WHATWG_OPAQUE_PATH_CHARS.
+        path_pct_re = _HUMAN_PATH_PCT_RE
         if (
             "%" in self._path
-            and _HUMAN_PATH_PCT_RE.search(self._path)
+            and self._mode is _WHATWG
+            and _is_opaque_path(self._scheme, self._netloc, self._path, self._empty)
+        ):
+            path_pct_re = _HUMAN_OPAQUE_PATH_PCT_RE
+        if (
+            "%" in self._path
+            and path_pct_re.search(self._path)
             or "\\" in self._path
             and _keeps_backslash(self._scheme, self._netloc, self._mode)
         ):
-            path: str | None = _human_kept(self._path, "#?", _HUMAN_PATH_PCT_RE)
+            path: str | None = _human_kept(self._path, "#?", path_pct_re)
         elif (
             self._path
             or self._scheme in SPECIAL_SCHEMES
@@ -3063,13 +3152,35 @@ class URL:
             assert path is not None
         if not self._scheme and not self._netloc:
             path = _encode_relative_colon(path, self._mode)
-        if "%" in self._query and _WHATWG_QUERY_PCT_RE.search(self._query):
+        if not self._query:
+            query_string = ""
+        elif (
+            "%" in self._query
+            and ("%3" in self._query or _WHATWG_QUERY_PCT_RE.search(self._query))
+            or ";" in self._query
+        ):
             query_string = _human_query(self._query)
         else:
-            query_string = "&".join(
-                f"{human_quote(k, '#&+;=')}={human_quote(v, '#&+;=')}"
-                for k, v in self.query.items()
-            )
+            # A name without "=" and an empty pair stay as they are written,
+            # "?a&&b" is not "?a=&b=", see _human_query(). The query has
+            # the pairs that are not empty, in order.
+            pairs = iter(self.query.items())
+            query_parts: list[str] = []
+            for raw_pair in self._query.split("&"):
+                if not raw_pair:
+                    query_parts.append("")
+                    continue
+                k, v = next(pairs)
+                if (equals := raw_pair.count("=")) > 1:
+                    # "=" in a value stays as it is written, see _human_pair().
+                    query_parts.append(_human_pair(raw_pair))
+                    continue
+                k = cast(str, human_quote(k, "#&+;="))
+                if equals:
+                    query_parts.append(f"{k}={human_quote(v, '#&+;=')}")
+                else:
+                    query_parts.append(k)
+            query_string = "&".join(query_parts)
         if "%" in self._fragment and _WHATWG_FRAGMENT_PCT_RE.search(self._fragment):
             fragment: str | None = _human_kept(
                 self._fragment, "", _WHATWG_FRAGMENT_PCT_RE
@@ -3082,10 +3193,14 @@ class URL:
             host = ""  # an authority without a host, e.g. "user@:8080"
         netloc = make_netloc(user, password, host, self.explicit_port)
         if empty := self._str_empty:
-            return unsplit_result_empty(
+            human = unsplit_result_empty(
                 self._scheme, netloc, path, query_string, fragment, empty
             )
-        return unsplit_result(self._scheme, netloc, path, query_string, fragment)
+        else:
+            human = unsplit_result(self._scheme, netloc, path, query_string, fragment)
+        if human and (human[-1] == " " or human[0] == " "):
+            return _human_edge_spaces(self, human)
+        return human
 
     if HAS_PYDANTIC:
         # Borrowed from https://docs.pydantic.dev/latest/concepts/types/#handling-third-party-types
@@ -3229,7 +3344,19 @@ _HUMAN_PATH_PCT_RE = re.compile(
     "(%(?:2[146-9A-CF]|3[AB]|3D|40|5[B-D]|7C))", re.IGNORECASE
 )
 _WHATWG_QUERY_PCT_RE = re.compile("(%(?:5[B-E]|60|7[B-D]))", re.IGNORECASE)
+# The escapes that human_repr() keeps in the query: those above, "%3B" and
+# "%3D", whose decoded ";" and "=" would read as written ones.
+_HUMAN_QUERY_PCT_RE = re.compile("(%(?:3[BD]|5[B-E]|60|7[B-D]))", re.IGNORECASE)
 _WHATWG_FRAGMENT_PCT_RE = re.compile("(%(?:23|5[B-E]|7[B-D]))", re.IGNORECASE)
+# An opaque path keeps more, see WHATWG_OPAQUE_PATH_CHARS; only an opaque
+# path can have the characters _WHATWG_OPAQUE_ONLY_RE matches as written.
+_WHATWG_OPAQUE_PATH_CHARS_RE = re.compile(f"[{re.escape(WHATWG_OPAQUE_PATH_CHARS)}]")
+_WHATWG_OPAQUE_ONLY_RE = re.compile('[ "<>^`{}]')
+# The escapes that human_repr() keeps in an opaque path: those above and
+# the reserved ones that _HUMAN_PATH_PCT_RE keeps.
+_HUMAN_OPAQUE_PATH_PCT_RE = re.compile(
+    "(%(?:2[0-246-9A-CF]|3[A-E]|40|5[B-E]|60|7[B-D]))", re.IGNORECASE
+)
 
 
 def _pct_encode_match(match: "re.Match[str]") -> str:
@@ -3252,18 +3379,50 @@ def _human_kept(
     return "".join(parts)
 
 
+# What the decoded spaces of human_repr() are written as in a raw URL.
+_SPACE_TOKEN_RE = re.compile(r"%20|\+")
+
+
+def _human_edge_spaces(url: "URL", human: str) -> str:
+    """Write the spaces at either end of human as they are in url.
+
+    The parser strips the spaces around a URL string, so the decoded "+" or
+    "%20" at the end of the last component, and at the start of the path of
+    a relative URL, stay as they are written. They are the last and the
+    first of the "+" and "%20" in the component.
+    """
+    if count := len(human) - len(human.rstrip(" ")):
+        tokens = _SPACE_TOKEN_RE.findall(url._fragment or url._query or url._path)
+        human = human[:-count] + "".join(tokens[-count:])
+    if count := len(human) - len(human.lstrip(" ")):
+        tokens = _SPACE_TOKEN_RE.findall(url._path)
+        human = "".join(tokens[:count]) + human[count:]
+    return human
+
+
 def _human_query(raw: str) -> str:
     """Return the query of human_repr() for a raw query with kept escapes.
 
-    The pairs are split as query_to_pairs() does, see _human_kept().
+    Kept are the escapes of WHATWG mode, see _WHATWG_QUERY_PCT_RE, and the
+    escapes of "=" and ";", which stay apart from a literal "=" and ";".
+
+    The pairs are split as query_to_pairs() does, see _human_kept(). A name
+    without "=" and an empty pair stay as they are written, so that the
+    query of human_repr() is the same query.
     """
-    return "&".join(
-        "=".join(
-            _human_kept(part, "#&+;=", _WHATWG_QUERY_PCT_RE, UNQUOTER_PLUS)
-            for part in pair.split("=", 1)
-        )
-        for pair in raw.split("&")
-        if pair
+    return "&".join(_human_pair(pair) for pair in raw.split("&"))
+
+
+def _human_pair(raw: str) -> str:
+    """Return a query pair of human_repr(), see _human_query().
+
+    The pair is split at the first "=" as query_to_pairs() does. A literal
+    "=" or ";" and the escapes "%3D" and "%3B" stay as they are written, as
+    do the escapes that WHATWG mode keeps, so that the pair is the same pair.
+    """
+    return "=".join(
+        _human_kept(part, "#&+", _HUMAN_QUERY_PCT_RE, UNQUOTER_PLUS)
+        for part in raw.split("=", 1)
     )
 
 
@@ -3271,7 +3430,11 @@ def _rfc_reference(url: "URL") -> "URL":
     """Return url, a WHATWG mode URL, with the characters that only WHATWG
     mode keeps as written encoded, for join() into an RFC 3986 mode base.
     """
-    path = _WHATWG_PATH_CHARS_RE.sub(_pct_encode_match, url._path)
+    path = (
+        _WHATWG_OPAQUE_PATH_CHARS_RE
+        if _is_opaque_path(url._scheme, url._netloc, url._path, url._empty)
+        else _WHATWG_PATH_CHARS_RE
+    ).sub(_pct_encode_match, url._path)
     query = _WHATWG_QUERY_CHARS_RE.sub(_pct_encode_match, url._query)
     fragment = _WHATWG_FRAGMENT_CHARS_RE.sub(_pct_encode_match, url._fragment)
     if path is url._path and query is url._query and fragment is url._fragment:
@@ -3282,6 +3445,19 @@ def _rfc_reference(url: "URL") -> "URL":
     if "_join_path" in url._cache:
         url._keep_join_path(ref)
     return ref
+
+
+def _hierarchical_reference(url: "URL") -> "URL":
+    """Return url, a WHATWG mode URL with an opaque path, with the characters
+    that only an opaque path keeps as written encoded, for join() to merge
+    its path with the path of the base.
+    """
+    path = _WHATWG_OPAQUE_ONLY_RE.sub(_pct_encode_match, url._path)
+    if path is url._path:
+        return url
+    return from_parts_uncached(
+        url._scheme, url._netloc, path, url._query, url._fragment, url._mode, url._empty
+    )
 
 
 def _keeps_backslash(scheme: str, netloc: str, mode: Mode) -> bool:
@@ -3308,17 +3484,27 @@ def _reference_path(path: str, scheme: str, netloc: str, mode: Mode) -> str:
 
 def _moved_url(url: "URL", scheme: str, mode: Mode) -> "URL":
     """Return url moved under scheme and mode, see _moved_parts()."""
+    opaque = url._mode is _WHATWG and _is_opaque_path(
+        url._scheme, url._netloc, url._path, url._empty
+    )
     netloc, path, empty = _moved_parts(url, scheme, mode, url._empty)
     query = url._query
     fragment = url._fragment
     if mode is not _WHATWG and url._mode is _WHATWG:
         # RFC 3986 mode does not allow what WHATWG mode keeps as written,
-        # see WHATWG_PATH_CHARS.
-        path = _WHATWG_PATH_CHARS_RE.sub(_pct_encode_match, path)
+        # see WHATWG_PATH_CHARS and WHATWG_OPAQUE_PATH_CHARS.
+        path = (_WHATWG_OPAQUE_PATH_CHARS_RE if opaque else _WHATWG_PATH_CHARS_RE).sub(
+            _pct_encode_match, path
+        )
         query = _WHATWG_QUERY_CHARS_RE.sub(_pct_encode_match, query)
         fragment = _WHATWG_FRAGMENT_CHARS_RE.sub(_pct_encode_match, fragment)
-    elif "\\" in path and not _keeps_backslash(scheme, netloc, mode):
-        path = path.replace("\\", "%5C")
+    else:
+        if opaque and not _is_opaque_path(scheme, netloc, path, empty):
+            # "sc:a b" moved to "file:///a%20b": only an opaque path keeps
+            # " " as written.
+            path = _WHATWG_OPAQUE_ONLY_RE.sub(_pct_encode_match, path)
+        if "\\" in path and not _keeps_backslash(scheme, netloc, mode):
+            path = path.replace("\\", "%5C")
     if path and not url._path and not (url._netloc or url._empty & EMPTY_AUTHORITY):
         # "file:" and "file:?q" became "file:///" and "file:///?q" in WHATWG
         # mode, but as a reference they keep the path of a file base, as
