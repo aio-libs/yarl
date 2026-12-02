@@ -19,6 +19,9 @@ from yarl import URL
         # Not in the RFC 3986 reg-name, but not a forbidden domain code point.
         ("http://ho%22st/", 'http://ho"st/'),
         ("http://ho%7Bst/", "http://ho{st/"),
+        # UTS #46 ignores the soft hyphen, see test_url_whatwg_ignored_host.py.
+        ("https://a%C2%ADb/", "https://ab/"),
+        ("file://a%C2%ADb/p", "file://ab/p"),
     ],
 )
 def test_decoded(url: str, expected: str) -> None:
@@ -43,8 +46,11 @@ def test_decoded(url: str, expected: str) -> None:
         "http://%ef%b7%90zyx.com/",
         # Fullwidth "%41", which IDNA maps to "%41".
         "http://%ef%bc%85%ef%bc%94%ef%bc%91.com/",
-        # A default-ignorable code point, rejected by yarl as in a raw host.
-        "https://a%C2%ADb/",
+        # A default-ignorable code point that UTS #46 does not ignore,
+        # rejected by yarl as in a raw host.
+        "https://a%E2%80%8Db/",
+        # Nothing left once the soft hyphen, which UTS #46 ignores, is dropped.
+        "https://%C2%AD/",
         # Not an IPv4 address once decoded.
         "http://foo.%31/",
         # An IPv4 address followed by "%", which is not a zone identifier.

@@ -39,16 +39,16 @@ The goal is that every case is in one of the first two sections: where the stand
 | Outcome | Cases |
 |---|---|
 | RFC 3986+3987, WHATWG and yarl in both modes agree | 469 |
-| yarl follows each standard in its mode | 404 |
+| yarl follows each standard in its mode | 406 |
 | yarl differs, RFC 3986+3987 and WHATWG agree | 0 |
-| WHATWG mode differs from WHATWG, RFC mode follows RFC 3986+3987 | 9 |
-| RFC mode differs from RFC 3986+3987, WHATWG mode follows WHATWG | 12 |
-| Both modes differ from their standard | 2 |
+| WHATWG mode differs from WHATWG, RFC mode follows RFC 3986+3987 | 7 |
+| RFC mode differs from RFC 3986+3987, WHATWG mode follows WHATWG | 14 |
+| Both modes differ from their standard | 0 |
 | Total | 896 |
 
 | Pair | Disagreements |
 |---|---|
-| yarl WHATWG mode vs WHATWG | 11 |
+| yarl WHATWG mode vs WHATWG | 7 |
 | yarl RFC mode vs RFC 3986+3987 | 14 |
 | WHATWG vs RFC 3986+3987 | 427 |
 
@@ -59,12 +59,11 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | Input | Base | yarl WHATWG mode | WHATWG | yarl RFC mode | RFC 3986+3987 |
 |---|---|---|---|---|---|
 
-## WHATWG mode differs from WHATWG, RFC mode follows RFC 3986+3987 (9)
+## WHATWG mode differs from WHATWG, RFC mode follows RFC 3986+3987 (7)
 
 | Category | Cases |
 |---|---|
 | characters outside the RFC 3986+3987 grammar | 4 |
-| non-ASCII or percent-encoded host | 2 |
 | leading or trailing C0 control or space | 1 |
 | special scheme without an authority | 1 |
 | other | 1 |
@@ -75,17 +74,15 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | characters outside the RFC 3986+3987 grammar | `"https://www.example.com/path{\x7fpath.html?query'\x7f=query#fragment<\x7ffragment"` | *none* | `https://www.example.com/path%7B%7Fpath.html?query'%7F=query#fragment%3C%7Ffragment` | `https://www.example.com/path%7B%7Fpath.html?query%27%7F=query#fragment%3C%7Ffragment` | *failure* | *failure* |
 | characters outside the RFC 3986+3987 grammar | `` foo://host/dir/? !"$%&'()*+,-./:;<=>?@[\]^_`{\|}~ `` | *none* | `` foo://host/dir/?+!%22$%&'()*+,-./:;%3C=%3E?@[\]^_`{\|}~ `` | `` foo://host/dir/?%20!%22$%&'()*+,-./:;%3C=%3E?@[\]^_`{\|}~ `` | *failure* | *failure* |
 | characters outside the RFC 3986+3987 grammar | `` wss://host/dir/? !"$%&'()*+,-./:;<=>?@[\]^_`{\|}~ `` | *none* | `` wss://host/dir/?+!%22$%&'()*+,-./:;%3C=%3E?@[\]^_`{\|}~ `` | `` wss://host/dir/?%20!%22$%&%27()*+,-./:;%3C=%3E?@[\]^_`{\|}~ `` | *failure* | *failure* |
-| non-ASCII or percent-encoded host | `file://a%C2%ADb/p` | *none* | *failure* | `file://ab/p` | `file://a%c2%adb/p` | `file://a%C2%ADb/p` |
-| non-ASCII or percent-encoded host | `https://a%C2%ADb/` | *none* | *failure* | `https://ab/` | `https://a%c2%adb/` | `https://a%C2%ADb/` |
 | leading or trailing C0 control or space | `http://f:21/ b ? d # e ` | `http://example.org/foo/bar` | `http://f:21/%20b%20?+d+#%20e` | `http://f:21/%20b%20?%20d%20#%20e` | *failure* | *failure* |
 | special scheme without an authority | `http:[61:27]/:foo` | `http://example.org/foo/bar` | *failure* | `http://example.org/foo/[61:27]/:foo` | *failure* | *failure* |
 | other | `http://host/?'` | *none* | `http://host/?'` | `http://host/?%27` | `http://host/?'` | `http://host/?'` |
 
-## RFC mode differs from RFC 3986+3987, WHATWG mode follows WHATWG (12)
+## RFC mode differs from RFC 3986+3987, WHATWG mode follows WHATWG (14)
 
 | Category | Cases |
 |---|---|
-| non-ASCII or percent-encoded host | 6 |
+| non-ASCII or percent-encoded host | 8 |
 | other | 4 |
 | non-special scheme | 1 |
 | numeric host that is not a dotted quad | 1 |
@@ -93,8 +90,10 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | Category | Input | Base | yarl WHATWG mode | WHATWG | yarl RFC mode | RFC 3986+3987 |
 |---|---|---|---|---|---|---|
 | non-ASCII or percent-encoded host | `'http://GOO\xa0\u3000goo.com'` | `http://other.com/` | *failure* | *failure* | *failure* | `http://GOO%C2%A0%E3%80%80goo.com` |
+| non-ASCII or percent-encoded host | `'http://GOO\u200b\u2060\ufeffgoo.com'` | `http://other.com/` | `http://googoo.com` | `http://googoo.com/` | *failure* | `http://GOO%E2%80%8B%E2%81%A0%EF%BB%BFgoo.com` |
 | non-ASCII or percent-encoded host | `http://％４１.com` | `http://other.com/` | *failure* | *failure* | *failure* | `http://%EF%BC%85%EF%BC%94%EF%BC%91.com` |
 | non-ASCII or percent-encoded host | `http://％００.com` | `http://other.com/` | *failure* | *failure* | *failure* | `http://%EF%BC%85%EF%BC%90%EF%BC%90.com` |
+| non-ASCII or percent-encoded host | `'file://a\xadb/p'` | *none* | `file://ab/p` | `file://ab/p` | *failure* | `file://a%C2%ADb/p` |
 | non-ASCII or percent-encoded host | `file://loC𝐀𝐋𝐇𝐨𝐬𝐭/usr/bin` | *none* | `file:///usr/bin` | `file:///usr/bin` | `file://localhost/usr/bin` | `file://loC%F0%9D%90%80%F0%9D%90%8B%F0%9D%90%87%F0%9D%90%A8%F0%9D%90%AC%F0%9D%90%AD/usr/bin` |
 | non-ASCII or percent-encoded host | `'file://\xad/p'` | *none* | *failure* | *failure* | *failure* | `file://%C2%AD/p` |
 | non-ASCII or percent-encoded host | `'https://\xad/'` | *none* | *failure* | *failure* | *failure* | `https://%C2%AD/` |
@@ -105,23 +104,20 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | non-special scheme | `non-special://f:999999/c` | `http://example.org/foo/bar` | *failure* | *failure* | *failure* | `non-special://f:999999/c` |
 | numeric host that is not a dotted quad | `http://💩.123/` | *none* | *failure* | *failure* | *failure* | `http://%F0%9F%92%A9.123/` |
 
-## Both modes differ from their standard (2)
+## Both modes differ from their standard (0)
 
 | Category | Cases |
 |---|---|
-| non-ASCII or percent-encoded host | 2 |
 
 | Category | Input | Base | yarl WHATWG mode | WHATWG | yarl RFC mode | RFC 3986+3987 |
 |---|---|---|---|---|---|---|
-| non-ASCII or percent-encoded host | `'http://GOO\u200b\u2060\ufeffgoo.com'` | `http://other.com/` | *failure* | `http://googoo.com/` | *failure* | `http://GOO%E2%80%8B%E2%81%A0%EF%BB%BFgoo.com` |
-| non-ASCII or percent-encoded host | `'file://a\xadb/p'` | *none* | *failure* | `file://ab/p` | *failure* | `file://a%C2%ADb/p` |
 
-## yarl follows each standard in its mode (404)
+## yarl follows each standard in its mode (406)
 
 | Category | Cases |
 |---|---|
 | characters outside the RFC 3986+3987 grammar | 87 |
-| non-ASCII or percent-encoded host | 75 |
+| non-ASCII or percent-encoded host | 77 |
 | special scheme without an authority | 55 |
 | numeric host that is not a dotted quad | 36 |
 | other | 35 |
@@ -296,8 +292,10 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | non-ASCII or percent-encoded host | `sc://ñ` | *none* | `sc://%C3%B1` | `sc://%C3%B1` | `sc://xn--ida` | `sc://xn--ida` |
 | non-ASCII or percent-encoded host | `sc://ñ?x` | *none* | `sc://%C3%B1?x` | `sc://%C3%B1?x` | `sc://xn--ida?x` | `sc://xn--ida?x` |
 | non-ASCII or percent-encoded host | `sc://ñ#x` | *none* | `sc://%C3%B1#x` | `sc://%C3%B1#x` | `sc://xn--ida#x` | `sc://xn--ida#x` |
+| non-ASCII or percent-encoded host | `file://a%C2%ADb/p` | *none* | `file://ab/p` | `file://ab/p` | `file://a%c2%adb/p` | `file://a%C2%ADb/p` |
 | non-ASCII or percent-encoded host | `file://%C2%AD/p` | *none* | *failure* | *failure* | `file://%c2%ad/p` | `file://%C2%AD/p` |
 | non-ASCII or percent-encoded host | `` foo://!"$%&'()*+,-.;=_`{}~/ `` | *none* | `` foo://!"$%&'()*+,-.;=_`{}~/ `` | `` foo://!"$%&'()*+,-.;=_`{}~/ `` | *failure* | *failure* |
+| non-ASCII or percent-encoded host | `https://a%C2%ADb/` | *none* | `https://ab/` | `https://ab/` | `https://a%c2%adb/` | `https://a%C2%ADb/` |
 | non-ASCII or percent-encoded host | `https://%C2%AD/` | *none* | *failure* | *failure* | `https://%c2%ad/` | `https://%C2%AD/` |
 | special scheme without an authority | `http:foo.com` | `http://example.org/foo/bar` | `http://example.org/foo/foo.com` | `http://example.org/foo/foo.com` | `http:foo.com` | `http:foo.com` |
 | special scheme without an authority | `http::@c:29` | `http://example.org/foo/bar` | `http://example.org/foo/:@c:29` | `http://example.org/foo/:@c:29` | `http::@c:29` | `http::@c:29` |
@@ -544,7 +542,7 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 
 ## IDNA: WHATWG toascii.json
 
-`URL.build(host=...)` matches 64 of 87 cases with idna 3.20.
+`URL.build(host=...)` matches 73 of 87 cases with idna 3.20.
 
 | Input | WHATWG | yarl |
 |---|---|---|
@@ -558,16 +556,7 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | `x01234567890123456789012345678901234567890123456789012345678901†` | `xn--x01234567890123456789012345678901234567890123456789012345678901-6963b` | *failure* |
 | `x01234567890123456789012345678901234567890123456789012345678901x.ß` | `x01234567890123456789012345678901234567890123456789012345678901x.xn--zca` | *failure* |
 | `01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.0123456789012345678901234567890123456789012345678.ß` | `01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.0123456789012345678901234567890123456789012345678.xn--zca` | `01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.0123456789012345678901234567890123456789012345678.ss` |
-| `'a\xadb'` | `ab` | *failure* |
-| `'=\xad̸'` | `xn--1ch` | *failure* |
-| `'<\xad̸'` | `xn--gdh` | *failure* |
-| `'>\xad̸'` | `xn--hdh` | *failure* |
 | `'ශ්\u200dරී.com'` | `xn--10cl1a0b660p.com` | *failure* |
 | `'نامه\u200cای.com'` | `xn--mgba3gch31f060k.com` | *failure* |
 | `www‥lookout.net` | *failure* | `www..lookout.net` |
-| `'look\u180eout.net'` | `lookout.net` | *failure* |
-| `'look\u2060out.net'` | `lookout.net` | *failure* |
-| `'look\ufeffout.net'` | `lookout.net` | *failure* |
-| `'look\u206bout.net'` | `lookout.net` | *failure* |
 | `'\u0378.net'` | *failure* | `xn--zva.net` |
-| `look͏out.net` | `lookout.net` | *failure* |

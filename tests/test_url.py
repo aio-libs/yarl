@@ -2985,11 +2985,13 @@ def test_url_with_fullwidth_percent_rejected(percent_char: str) -> None:
 def test_url_host_with_default_ignorable_rejected(ignorable: str) -> None:
     """Default-ignorable code points are stripped by IDNA, so reject them.
 
-    Otherwise ``URL("http://e<ZWSP>vil.com").host`` would collapse to
-    ``evil.com``, a different host than the string the caller validated.
+    Otherwise ``URL("http://e<ZWSP>vil.com", mode="rfc").host`` would
+    collapse to ``evil.com``, a different host than the string the caller
+    validated. WHATWG mode drops the ones UTS #46 ignores, as the WHATWG URL
+    Standard does, see test_url_whatwg_ignored_host.py.
     """
-    with pytest.raises(ValueError, match="cannot contain"):
-        URL(f"http://e{ignorable}vil.com/")
+    with pytest.raises(ValueError, match="cannot contain|do not allow"):
+        URL(f"http://e{ignorable}vil.com/", mode="rfc")
 
 
 @pytest.mark.parametrize(
