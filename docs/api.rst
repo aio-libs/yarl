@@ -1793,12 +1793,10 @@ bad for memorizing by humans.
       >>> url.human_repr()
       'http://εμπορικόσήμα.eu/這裡'
 
-   The result parses back to an equal URL, so a character whose
-   decoded form would change the meaning stays as written. In the
-   query, a name without ``=`` and an empty pair are kept, ``=``, ``;``
-   and their escapes are written as in the URL, and ``+`` is shown as a
-   space. A space at either end of the result is written as in the URL,
-   since parsing strips spaces there:
+   In the query, a name without ``=`` and an empty pair are kept,
+   ``=``, ``;`` and their escapes are written as in the URL, and ``+``
+   is shown as a space. A space at either end of the result is written
+   as in the URL, since parsing strips spaces there:
 
    .. doctest::
 
