@@ -1,0 +1,4 @@
+Made ``repr()`` of a :class:`~yarl.URL` with a ``'`` in it a valid Python
+expression, so that ``eval(repr(url)) == url`` holds for every URL; it wrote
+``URL('non-special:a'b')`` before
+-- by :user:`asvetlov`.
