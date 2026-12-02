@@ -2737,7 +2737,7 @@ class URL:
                 )
             # The result follows the base URL's compatibility mode.
             return url if url._mode is self._mode else URL(url, mode=self._mode)
-        if url._mode is not self._mode and self._mode is not _WHATWG:
+        if self._mode is not _WHATWG and url._mode is _WHATWG:
             # RFC 3986 mode does not allow what WHATWG mode keeps as written.
             url = _rfc_reference(url)
 
