@@ -2570,6 +2570,14 @@ def test_split_result_encoded() -> None:
     assert str(url) == "http://example.com/path?qs#frag"
 
 
+@pytest.mark.parametrize(("reference", "expected"), [("?", "/path?"), ("#", "/path#")])
+def test_split_result_encoded_empty_component(reference: str, expected: str) -> None:
+    # An encoded path without a leading "/" gets one after the authority,
+    # also when an empty query or fragment is present.
+    url = URL(SplitResult("http", "example.com", "path", "", ""), encoded=True)
+    assert str(url.join(URL(reference))) == f"http://example.com{expected}"
+
+
 def test_str_encoded() -> None:
     url = URL("http://example.com/path?qs#frag%2F%2D", encoded=True)
     assert str(url) == "http://example.com/path?qs#frag%2F%2D"
