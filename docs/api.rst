@@ -453,7 +453,12 @@ segments of its path are removed also when the host is empty:
 ``file:`` is ``file:///`` and ``file://host`` is ``file://host/``, also when
 :meth:`URL.build`, :meth:`URL.with_path`, :attr:`URL.parent` or another
 method makes the URL; as a reference ``file:`` and ``file:?q`` still keep
-the path of a ``file`` base in :meth:`URL.join`. A URL parsed or built with
+the path of a ``file`` base in :meth:`URL.join`. The path is absolute too,
+so ``file:a`` is ``file:///a`` and its :attr:`URL.path` is ``/a``, also
+when :meth:`URL.build` or :meth:`URL.with_scheme` makes the URL; as a
+reference ``file:a`` is still relative to the path of a ``file`` base, as
+in the WHATWG URL Standard, so :meth:`URL.join` gives
+``file://host/dir/a`` for it against ``file://host/dir/page``. A URL parsed or built with
 ``encoded=True`` is kept as it is, so ``URL('file:', encoded=True)`` stays
 ``file://``.
 WHATWG mode also keeps a Windows drive letter in a ``file`` URL, as the
@@ -493,6 +498,10 @@ host; the WHATWG URL Standard has no IPvFuture, so WHATWG mode rejects it.
    URL('file:///?q')
    >>> URL('file:?q', mode='rfc')
    URL('file:?q', mode='rfc')
+   >>> URL('file:a').path
+   '/a'
+   >>> URL('file://host/dir/page').join(URL('file:a'))
+   URL('file://host/dir/a')
    >>> URL('file:///C|/a/../..')
    URL('file:///C:/')
    >>> URL('file:///C:/a').join(URL('/x'))
