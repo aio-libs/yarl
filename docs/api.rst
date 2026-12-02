@@ -1793,6 +1793,16 @@ bad for memorizing by humans.
       >>> url.human_repr()
       'http://εμπορικόσήμα.eu/這裡'
 
+   In the query, a name without ``=`` and an empty pair are kept,
+   ``=``, ``;`` and their escapes are written as in the URL, and ``+``
+   is shown as a space. A space at either end of the result is written
+   as in the URL, since parsing strips spaces there:
+
+   .. doctest::
+
+      >>> URL('http://h/?a&b=1+2&c=x%3Dy+').human_repr()
+      'http://h/?a&b=1 2&c=x%3Dy+'
+
    An IPv6 zone identifier is written percent-encoded, as in
    ``str(url)``, since parsing does not accept a bare ``%`` zone
    separator.
