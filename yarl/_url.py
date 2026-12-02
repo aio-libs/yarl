@@ -3040,15 +3040,16 @@ class URL:
                 host = raw_host
         # A "\\" written as is and "%5C" both stay as they are, see
         # _keeps_backslash(), as do "[" and "%5B" and the others that WHATWG
-        # mode keeps, see WHATWG_PATH_CHARS. An empty path stays empty where
+        # mode keeps, see WHATWG_PATH_CHARS, and the escapes of reserved
+        # characters, see _HUMAN_PATH_PCT_RE. An empty path stays empty where
         # str() keeps it so, see __str__().
         if (
             "%" in self._path
-            and _WHATWG_PATH_PCT_RE.search(self._path)
+            and _HUMAN_PATH_PCT_RE.search(self._path)
             or "\\" in self._path
             and _keeps_backslash(self._scheme, self._netloc, self._mode)
         ):
-            path: str | None = _human_kept(self._path, "#?", _WHATWG_PATH_PCT_RE)
+            path: str | None = _human_kept(self._path, "#?", _HUMAN_PATH_PCT_RE)
         elif (
             self._path
             or self._scheme in SPECIAL_SCHEMES
@@ -3221,7 +3222,12 @@ _NUMERIC_HOST_TAIL = frozenset("0123456789abcdefxABCDEFX.")
 _WHATWG_PATH_CHARS_RE = re.compile(f"[{re.escape(WHATWG_PATH_CHARS)}]")
 _WHATWG_QUERY_CHARS_RE = re.compile(f"[{re.escape(WHATWG_QUERY_CHARS)}]")
 _WHATWG_FRAGMENT_CHARS_RE = re.compile(f"[{re.escape(WHATWG_FRAGMENT_CHARS)}]")
-_WHATWG_PATH_PCT_RE = re.compile("(%(?:5[B-D]|7C))", re.IGNORECASE)
+# The path also keeps the escapes of the RFC 3986 reserved characters that
+# it allows as written ("/", ":", "@" and the sub-delims): decoding one
+# gives a different URL, as "a%2Fb" is a single segment and "a/b" two.
+_HUMAN_PATH_PCT_RE = re.compile(
+    "(%(?:2[146-9A-CF]|3[AB]|3D|40|5[B-D]|7C))", re.IGNORECASE
+)
 _WHATWG_QUERY_PCT_RE = re.compile("(%(?:5[B-E]|60|7[B-D]))", re.IGNORECASE)
 _WHATWG_FRAGMENT_PCT_RE = re.compile("(%(?:23|5[B-E]|7[B-D]))", re.IGNORECASE)
 

@@ -1797,6 +1797,15 @@ bad for memorizing by humans.
    ``str(url)``, since parsing does not accept a bare ``%`` zone
    separator.
 
+   In the path, the escapes of ``/``, ``:``, ``@`` and the other
+   reserved characters that a path can hold as written stay encoded,
+   since decoding them would give a different URL:
+
+   .. doctest::
+
+      >>> URL('http://h/%D1%88/a%2Fb%3Ac').human_repr()
+      'http://h/ш/a%2Fb%3Ac'
+
 .. _yarl-api-default-ports:
 
 Default port substitution
