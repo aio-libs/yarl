@@ -1260,6 +1260,7 @@ class URL:
                 )
 
         path = PATH_QUOTER(path) if path else path
+        self._cache = {}
         if path and (self._netloc or self._empty):
             if "." in path:
                 path = _normalize_path(path, scheme, mode)
@@ -1274,9 +1275,13 @@ class URL:
             path = remove_dot_segments(path)
         elif path and scheme == "file" and mode is _WHATWG:
             # A file URL has an authority in WHATWG mode, also an empty one,
-            # and its path is absolute.
+            # and its path is absolute. As a reference the path is relative
+            # to the path of a file base, as for the parser, see
+            # _encode_url().
             if path[0] != "/":
+                self._cache["_join_path"] = path
                 path = f"/{path}"
+                self._empty = EMPTY_AUTHORITY
             if "." in path:
                 path = normalize_file_path(path)
 
@@ -1293,7 +1298,6 @@ class URL:
                 fragment
             )
         self._fragment = fragment
-        self._cache = {}
         self._mode = mode
         if scheme == "file" and mode is _WHATWG:
             if self._netloc:
@@ -3339,6 +3343,11 @@ def _moved_url(url: "URL", scheme: str, mode: Mode) -> "URL":
             "\\", "%5C"
         )
         return moved
+    if scheme == url._scheme and mode is url._mode and "_join_path" in url._cache:
+        # "file:a" stays itself, also as a reference.
+        moved = from_parts_uncached(scheme, netloc, path, query, fragment, mode, empty)
+        url._keep_join_path(moved)
+        return moved
     return from_parts(scheme, netloc, path, query, fragment, mode, empty)
 
 
@@ -3362,10 +3371,12 @@ def _moved_parts(
     if mode is not _WHATWG:
         return netloc, url._path, empty
     if not netloc:
-        if scheme == "file" and (url._path[:1] != "/" or "|" in url._path):
-            # A file URL has an authority and an absolute path, "/" at
-            # least, as the parser gives for "file:", "file:a" and
-            # "file:C|/a", see _encode_url().
+        if scheme == "file" and (
+            url._path[:1] != "/" or "|" in url._path or "." in url._path
+        ):
+            # A file URL has an authority and an absolute path without dot
+            # segments, "/" at least, as the parser gives for "file:",
+            # "file:a", "file:C|/a" and "file:/a/..", see _encode_url().
             if (path := url._path)[:1] != "/":
                 path = f"/{path}"
                 empty |= EMPTY_AUTHORITY

@@ -271,6 +271,36 @@ def test_build_rootless(kwargs: BuildArgs, expected: str) -> None:
     assert str(url) == expected
     assert url.path == expected[7:].partition("?")[0]
     assert url == URL(expected)
+    # As a reference the path is relative to the path of a file base, as
+    # for the parsed "file:a".
+    base = URL("file://host/dir/page")
+    assert base.join(url) == base.join(URL(f"file:{expected[8:]}"))
+    assert str(base.join(url)).startswith("file://host/dir/a")
+
+
+@pytest.mark.parametrize("url", ["file:a?q", "file:C|/x/..", "file:"])
+def test_with_scheme_file_keeps_reference(url: str) -> None:
+    # A file URL moved to the file scheme stays itself, also as a reference.
+    parsed = URL(url)
+    moved = parsed.with_scheme("file")
+    assert moved == parsed
+    base = URL("file://host/dir/page")
+    assert base.join(moved) == base.join(parsed)
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("sc:/a/..", "file:///"),
+        ("/a/../../x", "file:///x"),
+        ("sc://h/a/./b", "file://h/a/b"),
+    ],
+)
+def test_with_scheme_absolute_dot_segments(url: str, expected: str) -> None:
+    # The path of a file URL has no dot segments in WHATWG mode.
+    moved = URL(url).with_scheme("file")
+    assert str(moved) == expected
+    assert URL(str(moved)) == moved
 
 
 @pytest.mark.parametrize(
