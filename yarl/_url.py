@@ -1372,9 +1372,13 @@ class URL:
         )
 
     def __repr__(self) -> str:
+        val = str(self)
+        if "\\" in val:
+            # WHATWG mode keeps "\\" outside a special path.
+            val = val.replace("\\", "\\\\")
         if self._mode is Mode.WHATWG:
-            return f"{self.__class__.__name__}('{str(self)}')"
-        return f"{self.__class__.__name__}('{str(self)}', mode='{self._mode}')"
+            return f"{self.__class__.__name__}('{val}')"
+        return f"{self.__class__.__name__}('{val}', mode='{self._mode}')"
 
     def __bytes__(self) -> bytes:
         return str(self).encode("ascii")
@@ -2830,6 +2834,8 @@ class URL:
                 join_netloc, join_path, join_empty = _moved_parts(
                     url, scheme, self._mode, 0
                 )
+            if "\\" in join_path:
+                join_path = _reference_path(join_path, scheme, join_netloc, self._mode)
             return from_parts(
                 scheme,
                 join_netloc,
@@ -2842,6 +2848,8 @@ class URL:
 
         orig_path = self._path
         if join_path := url._path:
+            if "\\" in join_path:
+                join_path = _reference_path(join_path, scheme, self._netloc, self._mode)
             if scheme == "file" and self._mode is _WHATWG:
                 path = _file_join_path(orig_path, join_path)
             else:
@@ -2892,6 +2900,8 @@ class URL:
                 join_netloc, join_path, join_empty = _moved_parts(
                     url, scheme, self._mode, join_empty
                 )
+            if "\\" in join_path:
+                join_path = _reference_path(join_path, scheme, join_netloc, self._mode)
             return from_parts(
                 scheme,
                 join_netloc,
@@ -2905,6 +2915,8 @@ class URL:
         orig_path = self._path
         has_authority = self._netloc or self._empty & EMPTY_AUTHORITY
         if join_path := url._path:
+            if "\\" in join_path:
+                join_path = _reference_path(join_path, scheme, self._netloc, self._mode)
             if scheme == "file" and self._mode is _WHATWG:
                 path = _file_join_path(orig_path, join_path)
             else:
@@ -3000,9 +3012,14 @@ class URL:
                 _check_netloc(host)
             except ValueError:
                 host = raw_host
-        # WHATWG mode reads "\\" in the path as "/", so it stays encoded.
-        # An empty path stays empty where str() keeps it so, see __str__().
-        if (
+        # A "\\" written as is and "%5C" both stay as they are, see
+        # _keeps_backslash(). An empty path stays empty where str() keeps it
+        # so, see __str__().
+        if "\\" in self._path and _keeps_backslash(
+            self._scheme, self._netloc, self._mode
+        ):
+            path: str | None = _human_backslashes(self._path, "#?")
+        elif (
             self._path
             or self._scheme in SPECIAL_SCHEMES
             or not self._scheme
@@ -3015,11 +3032,15 @@ class URL:
             assert path is not None
         if not self._scheme and not self._netloc:
             path = _encode_relative_colon(path, self._mode)
+        unsafe = "#&+;=\\" if "%5C" in self._query else "#&+;="
         query_string = "&".join(
-            "{}={}".format(human_quote(k, "#&+;="), human_quote(v, "#&+;="))
+            f"{human_quote(k, unsafe)}={human_quote(v, unsafe)}"
             for k, v in self.query.items()
         )
-        fragment = human_quote(self.fragment, "")
+        if "%5C" in self._fragment:
+            fragment: str | None = _human_backslashes(self._fragment, "")
+        else:
+            fragment = human_quote(self.fragment, "")
         if TYPE_CHECKING:
             assert fragment is not None
         if host is None and self._netloc:
@@ -3160,12 +3181,39 @@ _HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
 _NUMERIC_HOST_TAIL = frozenset("0123456789abcdefxABCDEFX.")
 
 
+def _human_backslashes(raw: str, unsafe: str) -> str:
+    """Decode raw for human_repr(), keeping "\\" and "%5C" as they are."""
+    return "%5C".join(
+        cast(str, human_quote(UNQUOTER(part), unsafe)) for part in raw.split("%5C")
+    )
+
+
+def _keeps_backslash(scheme: str, netloc: str, mode: Mode) -> bool:
+    """Tell if the path of a URL can have "\\" as written.
+
+    Only WHATWG mode keeps it, in the path of a URL whose scheme is not
+    special and of a relative reference without an authority. A special URL
+    and a network-path reference read it as "/" (see _backslashes()), and
+    RFC 3986 mode rejects it, so their paths have "%5C" instead.
+    """
+    return mode is _WHATWG and (scheme not in SPECIAL_SCHEMES if scheme else not netloc)
+
+
+def _reference_path(path: str, scheme: str, netloc: str, mode: Mode) -> str:
+    """Return the path of a reference joined into a URL, see join().
+
+    A reference keeps "\\" as written, which the URL may read as "/" or
+    reject, see _keeps_backslash().
+    """
+    if _keeps_backslash(scheme, netloc, mode):
+        return path
+    return path.replace("\\", "%5C")
+
+
 def _moved_url(url: "URL", scheme: str, mode: Mode) -> "URL":
     """Return url moved under scheme and mode, see _moved_parts()."""
     netloc, path, empty = _moved_parts(url, scheme, mode, url._empty)
-    if "\\" in path and mode is _WHATWG and scheme in SPECIAL_SCHEMES:
-        # A non-special path keeps "\\" as written, which a special one
-        # reads as "/", see _backslashes().
+    if "\\" in path and not _keeps_backslash(scheme, netloc, mode):
         path = path.replace("\\", "%5C")
     if path and not url._path and not (url._netloc or url._empty & EMPTY_AUTHORITY):
         # "file:" and "file:?q" became "file:///" and "file:///?q" in WHATWG

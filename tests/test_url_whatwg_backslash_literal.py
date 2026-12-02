@@ -7,6 +7,7 @@ not allow it, so RFC mode rejects it.
 """
 
 import pickle
+from typing import Literal
 
 import pytest
 
@@ -106,6 +107,8 @@ def test_rfc_mode_rejects(url: str) -> None:
         ("http", "http://h/a%5Cb?c\\#d\\"),
         ("file", "file://h/a%5Cb?c\\#d\\"),
         ("bar", "bar://h/a\\b?c\\#d\\"),
+        # A network-path reference reads it as "/" too.
+        ("", "//h/a%5Cb?c\\#d\\"),
     ],
 )
 def test_with_scheme(scheme: str, expected: str) -> None:
@@ -149,3 +152,109 @@ def test_human_repr_round_trip() -> None:
     url = url.with_fragment("\\")
     assert url.human_repr() == "foo://h/a%5Cb?c=\\#\\"
     assert URL(url.human_repr()) == url
+
+
+@pytest.mark.parametrize(
+    ("base", "mode", "reference", "expected", "path"),
+    [
+        # A builder drops what join() reads instead of the parsed path.
+        ("http://h/", "whatwg", URL("a\\b") / "c", "http://h/a%5Cb/c", "/a\\b/c"),
+        (
+            "http://h/",
+            "whatwg",
+            URL("a\\b").with_suffix(".x"),
+            "http://h/a%5Cb.x",
+            "/a\\b.x",
+        ),
+        (
+            "http://h/",
+            "whatwg",
+            URL("foo://h/a\\b/c").relative(),
+            "http://h/a%5Cb/c",
+            "/a\\b/c",
+        ),
+        ("//h/", "whatwg", URL("a\\b") / "c", "//h/a%5Cb/c", "/a\\b/c"),
+        ("foo://h/", "whatwg", URL("a\\b") / "c", "foo://h/a\\b/c", "/a\\b/c"),
+        # RFC 3986 mode has no "\\".
+        ("http://h/x/", "rfc", URL("a\\b"), "http://h/x/a%5Cb", "/x/a\\b"),
+        ("foo://h/x/", "rfc", URL("a\\b"), "foo://h/x/a%5Cb", "/x/a\\b"),
+        ("http://h/", "rfc", URL("foo://h/a\\b"), "foo://h/a%5Cb", "/a\\b"),
+    ],
+)
+def test_join_encodes_where_read_as_slash(
+    base: str,
+    mode: Literal["rfc", "whatwg"],
+    reference: URL,
+    expected: str,
+    path: str,
+) -> None:
+    joined = URL(base, mode=mode).join(reference)
+    assert str(joined) == expected
+    assert joined.path == path
+    assert URL(str(joined), mode=mode) == joined
+
+
+def test_mode_change_to_rfc() -> None:
+    url = URL(URL("foo://h/a\\b"), mode="rfc")
+    assert str(url) == "foo://h/a%5Cb"
+    assert URL(str(url), mode="rfc") == url
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "foo://h/a\\b",
+        "foo://h/a%5Cb",
+        "foo://h/a%5Cb\\c%255C",
+        "\\a",
+        "a%5Cb",
+        "http://h/a%5Cb",
+        "http://h/?a=%5C",
+        "http://h/?a=\\",
+        "http://h/#%5C",
+        "http://h/#\\%5C",
+    ],
+)
+def test_human_repr_keeps_spelling(url: str) -> None:
+    assert URL(url).human_repr() == url
+    assert URL(URL(url).human_repr()) == URL(url)
+
+
+def test_human_repr_encoded_special_path() -> None:
+    url = URL("http://h/a\\b", encoded=True)
+    assert url.human_repr() == "http://h/a%5Cb"
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        (URL("http://h/#\\"), "URL('http://h/#\\\\')"),
+        (URL("foo://h/a\\nb"), "URL('foo://h/a\\\\nb')"),
+        (URL(URL("foo://h/a\\b"), mode="rfc"), "URL('foo://h/a%5Cb', mode='rfc')"),
+    ],
+)
+def test_repr(url: URL, expected: str) -> None:
+    assert repr(url) == expected
+    assert eval(repr(url)) == url  # noqa: S307
+
+
+@pytest.mark.parametrize(
+    ("base", "reference", "expected"),
+    [
+        # A non-special network-path reference keeps it.
+        ("sftp://h/x", URL("sftp://g/a\\b"), "sftp://g/a\\b"),
+        ("sftp://h/x?", URL("sftp://g/a\\b"), "sftp://g/a\\b"),
+        # A special one reads it as "/".
+        ("http://h/", URL("//g/a\\b", encoded=True), "http://g/a%5Cb"),
+        ("http://h/?", URL("//g/a\\b", encoded=True), "http://g/a%5Cb"),
+        # A base with an empty query joins in _join_with_empty().
+        ("http://h/x/?", URL("a\\b") / "c", "http://h/x/a%5Cb/c"),
+        ("foo://h/x/?", URL("a\\b") / "c", "foo://h/x/a\\b/c"),
+    ],
+)
+def test_join_network_path_and_empty_query(
+    base: str, reference: URL, expected: str
+) -> None:
+    joined = URL(base).join(reference)
+    assert str(joined) == expected
+    assert URL(str(joined)) == joined

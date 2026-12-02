@@ -232,7 +232,7 @@ string that contains one:
    >>> URL('http://example.com\\path\\file')
    URL('http://example.com/path/file')
    >>> URL('sc://example.com/a\\b?c\\d')
-   URL('sc://example.com/a\b?c\d')
+   URL('sc://example.com/a\\b?c\\d')
    >>> URL('http://example.com\\path', mode='rfc')
    Traceback (most recent call last):
      ...

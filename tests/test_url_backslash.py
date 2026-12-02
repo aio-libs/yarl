@@ -119,10 +119,12 @@ def test_join_after_modification_empty_query() -> None:
 
 
 def test_join_rfc_base() -> None:
-    # An RFC 3986 mode base does not read "\\" as "/" either; the reference
-    # keeps it as written, as other characters that only WHATWG mode allows.
+    # An RFC 3986 mode base does not read "\\" as "/" either, and RFC 3986
+    # has no "\\", so the path has "%5C".
     url = URL("http://example.org/foo/bar", mode="rfc").join(URL("\\\\x"))
-    assert str(url) == "http://example.org/foo/\\\\x"
+    assert str(url) == "http://example.org/foo/%5C%5Cx"
+    assert url.path == "/foo/\\\\x"
+    assert URL(str(url), mode="rfc") == url
 
 
 def test_pickle() -> None:
