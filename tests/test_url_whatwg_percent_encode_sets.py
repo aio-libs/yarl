@@ -105,8 +105,9 @@ def test_human_repr_keeps_lowercase_escapes(url: str) -> None:
 def test_human_repr_query_pairs() -> None:
     # The pairs are split and decoded as for URL.query: "+" is a space and
     # "%2B" stays encoded. A name without "=" and an empty pair are kept.
-    url = URL("http://h/?a%5B&&k=%2B+")
-    assert url.human_repr() == "http://h/?a%5B&&k=%2B "
+    url = URL("http://h/?a%5B&&k=%2B+&")
+    assert url.human_repr() == "http://h/?a%5B&&k=%2B &"
+    assert URL(url.human_repr()) == url
 
 
 @pytest.mark.parametrize(

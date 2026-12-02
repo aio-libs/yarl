@@ -2666,6 +2666,29 @@ def test_human_repr_query_as_written(query: str, expected: str, mode: Mode) -> N
     assert URL(url.human_repr(), mode=mode) == url
 
 
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("http://h/?a+", "http://h/?a+"),
+        ("http://h/?+", "http://h/?+"),
+        ("http://h/?a=b+%20", "http://h/?a=b+%20"),
+        ("http://h/?a+b+", "http://h/?a b+"),
+        ("http://h/?a+#f", "http://h/?a #f"),
+        ("http://h/a%20", "http://h/a%20"),
+        ("http://h/a+%20", "http://h/a+%20"),
+        ("http://h/#a%20%20", "http://h/#a%20%20"),
+        ("sc:a%20", "sc:a%20"),
+        ("%20a%20", "%20a%20"),
+        ("%20+%20a", "%20+ a"),
+    ],
+)
+def test_human_repr_edge_spaces(url: str, expected: str) -> None:
+    # The parser strips the spaces around a URL string, so they stay encoded.
+    parsed = URL(url)
+    assert parsed.human_repr() == expected
+    assert URL(parsed.human_repr()) == parsed
+
+
 def test_human_repr_non_printable() -> None:
     url = URL.build(
         scheme="http",

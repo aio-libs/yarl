@@ -2,5 +2,8 @@ Kept the query of :meth:`~yarl.URL.human_repr` as written, so that the URL it
 gives is the same URL: a name without ``=`` and an empty pair are kept, where
 ``?hi`` was written as ``?hi=`` and the empty pair of ``?a=1&&b=2`` was
 dropped, and a literal ``=`` or ``;`` stays apart from its escape, where
-``?a=b=c`` and ``?a;b`` were written as ``?a=b%3Dc`` and ``?a%3Bb``
+``?a=b=c`` and ``?a;b`` were written as ``?a=b%3Dc`` and ``?a%3Bb``. A space
+at either end of the result is now written as it is in the URL, as ``+`` or
+``%20``, since the parser strips it: ``?a=+`` and ``/a%20`` were written
+with a space at the end, which the parser dropped
 -- by :user:`asvetlov`.

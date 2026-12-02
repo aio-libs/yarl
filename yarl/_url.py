@@ -3104,10 +3104,14 @@ class URL:
             host = ""  # an authority without a host, e.g. "user@:8080"
         netloc = make_netloc(user, password, host, self.explicit_port)
         if empty := self._str_empty:
-            return unsplit_result_empty(
+            human = unsplit_result_empty(
                 self._scheme, netloc, path, query_string, fragment, empty
             )
-        return unsplit_result(self._scheme, netloc, path, query_string, fragment)
+        else:
+            human = unsplit_result(self._scheme, netloc, path, query_string, fragment)
+        if human and (human[-1] == " " or human[0] == " "):
+            return _human_edge_spaces(self, human)
+        return human
 
     if HAS_PYDANTIC:
         # Borrowed from https://docs.pydantic.dev/latest/concepts/types/#handling-third-party-types
@@ -3270,6 +3274,27 @@ def _human_kept(
     parts = pct_re.split(raw)
     parts[::2] = [cast(str, human_quote(unquoter(part), unsafe)) for part in parts[::2]]
     return "".join(parts)
+
+
+# What the decoded spaces of human_repr() are written as in a raw URL.
+_SPACE_TOKEN_RE = re.compile(r"%20|\+")
+
+
+def _human_edge_spaces(url: "URL", human: str) -> str:
+    """Write the spaces at either end of human as they are in url.
+
+    The parser strips the spaces around a URL string, so the decoded "+" or
+    "%20" at the end of the last component, and at the start of the path of
+    a relative URL, stay as they are written. They are the last and the
+    first of the "+" and "%20" in the component.
+    """
+    if count := len(human) - len(human.rstrip(" ")):
+        tokens = _SPACE_TOKEN_RE.findall(url._fragment or url._query or url._path)
+        human = human[:-count] + "".join(tokens[-count:])
+    if count := len(human) - len(human.lstrip(" ")):
+        tokens = _SPACE_TOKEN_RE.findall(url._path)
+        human = "".join(tokens[:count]) + human[count:]
+    return human
 
 
 def _human_query(raw: str) -> str:
