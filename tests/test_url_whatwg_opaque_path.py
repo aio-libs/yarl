@@ -222,3 +222,49 @@ def test_with_scheme_relative_reference() -> None:
 def test_from_rfc_mode() -> None:
     moved = URL(URL("sc:a%20b", mode="rfc"), mode="whatwg")
     assert str(moved) == "sc:a%20b"
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        (URL("sc:a /b").parent, "sc:a%20"),
+        (URL("sc:a /b?q#f").parent, "sc:a%20"),
+        (URL("sc:a b/c").parent, "sc:a b"),
+        (URL("sc:a .txt").with_suffix(""), "sc:a%20"),
+        (URL("sc:a .txt").with_suffix(".x"), "sc:a .x"),
+        (URL("sc:a .txt").with_suffix("", keep_query=True), "sc:a%20"),
+    ],
+)
+def test_shortened_path_keeps_trailing_space(url: URL, expected: str) -> None:
+    # A path that ends with a space would lose it when parsed again.
+    assert str(url) == expected
+    assert URL(str(url)) == url
+
+
+@pytest.mark.parametrize(
+    ("base", "reference", "expected"),
+    [
+        ("svn:.//a b/x", "svn:d", "svn:/a%20b/d"),
+        ("svn:.//a b/x?q", "svn:d?", "svn:/a%20b/d?"),
+        ("svn:x y/z", "svn:d", "svn:x y/d"),
+    ],
+)
+def test_join_merged_base_path(base: str, reference: str, expected: str) -> None:
+    joined = URL(base).join(URL(reference))
+    assert str(joined) == expected
+    assert URL(str(joined)) == joined
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("sc:\ud800", "sc:"),
+        ("sc:\ud800/a b", "sc:/a%20b"),
+        ("sc:a \ud800?q", "sc:a%20?q"),
+    ],
+)
+def test_lone_surrogate(url: str, expected: str) -> None:
+    # The quoter drops a lone surrogate after the path was found opaque.
+    parsed = URL(url)
+    assert str(parsed) == expected
+    assert URL(str(parsed)) == parsed

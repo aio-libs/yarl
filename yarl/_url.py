@@ -621,6 +621,22 @@ def _is_opaque_path(scheme: str, netloc: str, path: str, empty: int) -> bool:
     )
 
 
+def _derived_opaque_path(path: str) -> str:
+    """Return path, made from an opaque path, as WHATWG mode stores it.
+
+    Parsing, parent, with_suffix() and join() can turn an opaque path into
+    one that starts with "/", which is not opaque and must not have the
+    characters only an opaque path keeps as written, or into one that ends
+    with a space, which "?", "#" or the end of the URL string would make
+    "%20" or drop when it is parsed again.
+    """
+    if path[:1] == "/":
+        return _WHATWG_OPAQUE_ONLY_RE.sub(_pct_encode_match, path)
+    if path[-1:] == " ":
+        return f"{path[:-1]}%20"
+    return path
+
+
 def _backslashes(url_str: str) -> tuple[str, bool]:
     """Handle "\\" in a URL string before it is parsed in WHATWG mode.
 
@@ -801,13 +817,12 @@ def _encode_url(url_str: str, mode: Mode, backslashes: bool = True) -> "URL":
         if mode is not _WHATWG:
             path = PATH_REQUOTER(path)
         elif _is_opaque_path(scheme, netloc, path, empty):
-            path = WHATWG_OPAQUE_PATH_REQUOTER(path)
-            if path[-1] == " ":
-                # The URL string has no trailing spaces, so "?" or "#"
-                # follows, and WHATWG writes the last space before them as
-                # "%20": "sc:a  ?q" is "sc:a %20?q". It stays so when the
-                # query or the fragment is removed.
-                path = f"{path[:-1]}%20"
+            # The URL string has no trailing spaces, so a space at the end
+            # of the path comes before "?" or "#", and WHATWG writes it as
+            # "%20": "sc:a  ?q" is "sc:a %20?q". It stays so when the query
+            # or the fragment is removed. The quoter drops a lone surrogate,
+            # which can leave a path that starts with "/" and is not opaque.
+            path = _derived_opaque_path(WHATWG_OPAQUE_PATH_REQUOTER(path))
         else:
             path = WHATWG_PATH_REQUOTER(path)
         if "." in path and (netloc or (mode is _WHATWG and scheme == "file")):
@@ -2043,6 +2058,11 @@ class URL:
         if not (path := "/".join(parts[:-1])) and self._scheme == "file":
             # A file URL has a path in WHATWG mode, "/" at least.
             path = _empty_path(self._scheme, self._mode)
+        elif self._mode is _WHATWG and _is_opaque_path(
+            self._scheme, self._netloc, path, authority_empty
+        ):
+            # "sc:a /b" has the parent "sc:a %20".
+            path = _derived_opaque_path(path)
         return from_parts(
             self._scheme,
             self._netloc,
@@ -2745,6 +2765,12 @@ class URL:
             if parts[0] == "/":
                 parts[0] = ""  # replace leading '/'
 
+        path = "/".join(parts)
+        if self._mode is _WHATWG and _is_opaque_path(
+            self._scheme, netloc, path, self._empty
+        ):
+            # "sc:a .txt" without its suffix is "sc:a %20".
+            path = _derived_opaque_path(path)
         query = self._query if keep_query else ""
         fragment = self._fragment if keep_fragment else ""
         if empty := self._empty:
@@ -2752,15 +2778,13 @@ class URL:
             return from_parts(
                 self._scheme,
                 netloc,
-                "/".join(parts),
+                path,
                 query,
                 fragment,
                 self._mode,
                 empty,
             )
-        return from_parts(
-            self._scheme, netloc, "/".join(parts), query, fragment, self._mode
-        )
+        return from_parts(self._scheme, netloc, path, query, fragment, self._mode)
 
     def join(self, url: "URL") -> "URL":
         """Join URLs
@@ -2949,6 +2973,9 @@ class URL:
                         # leading "/": "sd/../i" is "/i".
                         else remove_dot_segments(path)
                     )
+                    if not self._netloc and self._mode is _WHATWG:
+                        # "svn:.//a b/x" and "svn:d" give "svn:/a%20b/d".
+                        path = _derived_opaque_path(path)
         else:
             path = orig_path
 
@@ -3016,6 +3043,9 @@ class URL:
                         # leading "/": "sd/../i" is "/i".
                         else remove_dot_segments(path)
                     )
+                    if not has_authority and self._mode is _WHATWG:
+                        # "svn:.//a b/x" and "svn:d" give "svn:/a%20b/d".
+                        path = _derived_opaque_path(path)
         else:
             path = orig_path
 
