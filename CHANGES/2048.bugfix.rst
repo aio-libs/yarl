@@ -1,0 +1,8 @@
+Kept a space and ``"``, ``<``, ``>``, ``^``, ``{``, ``}`` and the backtick as
+written in the opaque path of a URL in WHATWG mode, such as ``sc:a b``, as the
+WHATWG URL Standard does; they were percent-encoded before. A space right
+before ``?`` or ``#`` is written as ``%20``, and stays so when the query or the
+fragment is removed. Methods that build a path still encode them, and a URL
+that :meth:`~yarl.URL.join`, :meth:`~yarl.URL.with_scheme` or a change of mode
+moves out of the opaque path or into RFC 3986 mode gets them encoded
+-- by :user:`asvetlov`.
