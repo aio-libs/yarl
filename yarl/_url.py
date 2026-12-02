@@ -1377,13 +1377,12 @@ class URL:
         )
 
     def __repr__(self) -> str:
-        val = str(self)
-        if "\\" in val:
-            # WHATWG mode keeps "\\" outside a special path.
-            val = val.replace("\\", "\\\\")
+        # A string literal, so that eval(repr(url)) == url also for "'"
+        # and for "\\", which WHATWG mode keeps outside a special path.
+        val = repr(str(self))
         if self._mode is Mode.WHATWG:
-            return f"{self.__class__.__name__}('{val}')"
-        return f"{self.__class__.__name__}('{val}', mode='{self._mode}')"
+            return f"{self.__class__.__name__}({val})"
+        return f"{self.__class__.__name__}({val}, mode='{self._mode}')"
 
     def __bytes__(self) -> bytes:
         return str(self).encode("ascii")
