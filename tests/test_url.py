@@ -2697,6 +2697,76 @@ def test_human_repr_edge_spaces(url: str, expected: str) -> None:
     assert URL(parsed.human_repr()) == parsed
 
 
+@pytest.mark.parametrize("mode", [Mode.WHATWG, Mode.RFC])
+@pytest.mark.parametrize(
+    "escape",
+    [
+        "%21",
+        "%24",
+        "%26",
+        "%27",
+        "%28",
+        "%29",
+        "%2A",
+        "%2B",
+        "%2C",
+        "%2F",
+        "%3A",
+        "%3B",
+        "%3D",
+        "%40",
+    ],
+)
+@pytest.mark.parametrize(
+    "template",
+    [
+        "http://h/a{}b",
+        "http://h/{}b",
+        "http://h/a{}b/c?q=1#f",
+        "foo://h/a{}b",
+        "foo:/a{}b",
+        "foo:a{}b",
+        "foo:{}b",
+        "file:///a{}b",
+        "/a{}b",
+        "/{}b",
+        "a{}b",
+        "{}b",
+    ],
+)
+def test_human_repr_path_reserved_escape(
+    template: str, escape: str, mode: Mode
+) -> None:
+    # The decoded character would be a delimiter or a different spelling,
+    # so the escape stays encoded.
+    url = URL(template.format(escape), mode=mode)
+    assert url.human_repr() == str(url)
+    assert URL(url.human_repr(), mode=mode) == url
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("http://h/a%3Ab", "http://h/a%3Ab"),
+        ("http://h/a%2Fb", "http://h/a%2Fb"),
+        ("http://h/%D1%88%2F%41:", "http://h/ш%2FA:"),
+    ],
+)
+def test_human_repr_path_reserved_escape_decodes_others(
+    url: str, expected: str
+) -> None:
+    parsed = URL(url)
+    assert parsed.human_repr() == expected
+    assert URL(parsed.human_repr()) == parsed
+
+
+def test_human_repr_path_reserved_escape_lowercase() -> None:
+    # encoded=True keeps the case of an escape.
+    url = URL("http://h/a%2fb%3a", encoded=True)
+    assert url.human_repr() == "http://h/a%2fb%3a"
+    assert URL(url.human_repr(), encoded=True) == url
+
+
 def test_human_repr_non_printable() -> None:
     url = URL.build(
         scheme="http",

@@ -3134,17 +3134,18 @@ class URL:
                 host = raw_host
         # A "\\" written as is and "%5C" both stay as they are, see
         # _keeps_backslash(), as do "[" and "%5B" and the others that WHATWG
-        # mode keeps, see WHATWG_PATH_CHARS. An empty path stays empty where
+        # mode keeps, see WHATWG_PATH_CHARS, and the escapes of reserved
+        # characters, see _HUMAN_PATH_PCT_RE. An empty path stays empty where
         # str() keeps it so, see __str__().
         # An opaque path keeps " " and others as written, and their escapes
         # too, see WHATWG_OPAQUE_PATH_CHARS.
-        path_pct_re = _WHATWG_PATH_PCT_RE
+        path_pct_re = _HUMAN_PATH_PCT_RE
         if (
             "%" in self._path
             and self._mode is _WHATWG
             and _is_opaque_path(self._scheme, self._netloc, self._path, self._empty)
         ):
-            path_pct_re = _WHATWG_OPAQUE_PATH_PCT_RE
+            path_pct_re = _HUMAN_OPAQUE_PATH_PCT_RE
         if (
             "%" in self._path
             and path_pct_re.search(self._path)
@@ -3350,7 +3351,12 @@ _NUMERIC_HOST_TAIL = frozenset("0123456789abcdefxABCDEFX.")
 _WHATWG_PATH_CHARS_RE = re.compile(f"[{re.escape(WHATWG_PATH_CHARS)}]")
 _WHATWG_QUERY_CHARS_RE = re.compile(f"[{re.escape(WHATWG_QUERY_CHARS)}]")
 _WHATWG_FRAGMENT_CHARS_RE = re.compile(f"[{re.escape(WHATWG_FRAGMENT_CHARS)}]")
-_WHATWG_PATH_PCT_RE = re.compile("(%(?:5[B-D]|7C))", re.IGNORECASE)
+# The path also keeps the escapes of the RFC 3986 reserved characters that
+# it allows as written ("/", ":", "@" and the sub-delims): decoding one
+# gives a different URL, as "a%2Fb" is a single segment and "a/b" two.
+_HUMAN_PATH_PCT_RE = re.compile(
+    "(%(?:2[146-9A-CF]|3[AB]|3D|40|5[B-D]|7C))", re.IGNORECASE
+)
 _WHATWG_QUERY_PCT_RE = re.compile("(%(?:5[B-E]|60|7[B-D]))", re.IGNORECASE)
 # The escapes that human_repr() keeps in the query: those above, "%3B" and
 # "%3D", whose decoded ";" and "=" would read as written ones.
@@ -3360,8 +3366,10 @@ _WHATWG_FRAGMENT_PCT_RE = re.compile("(%(?:23|5[B-E]|7[B-D]))", re.IGNORECASE)
 # path can have the characters _WHATWG_OPAQUE_ONLY_RE matches as written.
 _WHATWG_OPAQUE_PATH_CHARS_RE = re.compile(f"[{re.escape(WHATWG_OPAQUE_PATH_CHARS)}]")
 _WHATWG_OPAQUE_ONLY_RE = re.compile('[ "<>^`{}]')
-_WHATWG_OPAQUE_PATH_PCT_RE = re.compile(
-    "(%(?:2[02]|3[CE]|5[B-E]|60|7[B-D]))", re.IGNORECASE
+# The escapes that human_repr() keeps in an opaque path: those above and
+# the reserved ones that _HUMAN_PATH_PCT_RE keeps.
+_HUMAN_OPAQUE_PATH_PCT_RE = re.compile(
+    "(%(?:2[0-246-9A-CF]|3[A-E]|40|5[B-E]|60|7[B-D]))", re.IGNORECASE
 )
 
 
