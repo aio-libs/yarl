@@ -201,6 +201,11 @@ def test_with_scheme(url: str, expected: str) -> None:
         ("sc:#f", "file:///#f", "file://host/dir/page?bq#f"),
         ("sc:/?q", "file:///?q", "file://host/?q"),
         ("sc:///", "file:///", "file:///"),
+        ("sc:a?q", "file:///a?q", "file://host/dir/a?q"),
+        ("sc:a/../b", "file:///b", "file://host/dir/b"),
+        ("sc:./a#f", "file:///a#f", "file://host/dir/a#f"),
+        ("sc:c|/x", "file:///c:/x", "file://host/c:/x"),
+        ("sc:/c|/x", "file:///c:/x", "file://host/c:/x"),
     ],
 )
 def test_with_scheme_without_authority(url: str, expected: str, joined: str) -> None:
@@ -216,6 +221,56 @@ def test_with_scheme_without_authority(url: str, expected: str, joined: str) -> 
 def test_with_scheme_rfc() -> None:
     url = URL("sc://h", mode="rfc").with_scheme("file")
     assert str(url) == "file://h"
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [("a", "file:///a"), ("a/./b?q", "file:///a/b?q"), ("C|", "file:///C:")],
+)
+def test_with_scheme_relative_path(url: str, expected: str) -> None:
+    # A file URL has an absolute path in WHATWG mode.
+    moved = URL(url).with_scheme("file")
+    assert str(moved) == expected
+    assert moved == URL(expected)
+    assert moved == URL(f"file:{url}")
+    base = URL("file://host/dir/page")
+    assert base.join(moved) == base.join(URL(f"file:{url}"))
+
+
+def test_with_scheme_rootless_rfc() -> None:
+    # RFC 3986 mode keeps the rootless path.
+    moved = URL("sc:a?q", mode="rfc").with_scheme("file")
+    assert str(moved) == "file:a?q"
+    assert moved == URL("file:a?q", mode="rfc")
+
+
+def test_rootless_mode_change() -> None:
+    url = URL(URL("file:a?q", mode="rfc"), mode="whatwg")
+    assert str(url) == "file:///a?q"
+    assert url == URL("file:a?q") == URL("file:///a?q")
+    assert url.path == "/a"
+    base = URL("file://host/dir/page")
+    assert str(base.join(url)) == "file://host/dir/a?q"
+
+
+@pytest.mark.parametrize("url", ["file:a", "file:a?q#f", "file:C|/x", "file:a%2Fb"])
+def test_parse_rootless_round_trip(url: str) -> None:
+    parsed = URL(url)
+    assert parsed.raw_path[0] == "/"
+    assert URL(str(parsed)) == parsed
+    assert hash(URL(str(parsed))) == hash(parsed)
+    assert pickle.loads(pickle.dumps(parsed)) == parsed
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "expected"),
+    [({"path": "a"}, "file:///a"), ({"path": "a", "query_string": "q"}, "file:///a?q")],
+)
+def test_build_rootless(kwargs: BuildArgs, expected: str) -> None:
+    url = URL.build(scheme="file", **kwargs)
+    assert str(url) == expected
+    assert url.path == expected[7:].partition("?")[0]
+    assert url == URL(expected)
 
 
 @pytest.mark.parametrize(

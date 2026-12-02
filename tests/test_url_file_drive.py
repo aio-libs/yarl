@@ -58,9 +58,10 @@ def test_parse(url: str, whatwg: str, rfc: str | None) -> None:
 
 
 def test_parse_rootless() -> None:
-    # The path stays rootless, as for "file:a/b".
+    # The path is absolute, as for "file:a/b"; join() reads it as rootless.
     assert str(URL("file:C|/m/")) == "file:///C:/m/"
-    assert URL("file:C|/m/").raw_path == "C:/m/"
+    assert URL("file:C|/m/").raw_path == "/C:/m/"
+    assert URL("file:C|/m/") == URL("file:///C:/m/")
     assert str(URL("file:C||/m/")) == "file:///C||/m/"
 
 
@@ -99,6 +100,7 @@ def test_parse_parts() -> None:
         ("file:///tmp/mock/path", "/C|\\foo\\bar", "file:///C:/foo/bar"),
         ("file:///tmp/mock/path", "file:c:\\foo\\bar.html", "file:///c:/foo/bar.html"),
         ("file://host/dir/file", "C|", "file://host/C:"),
+        ("file://host/dir/file", "C|/x/..", "file://host/C:/"),
         ("file://host/D:/dir1/dir2/file", "C|", "file://host/C:"),
         ("file://host/dir/file", "C|#", "file://host/C:#"),
         ("file://host/dir/file", "C|?", "file://host/C:?"),

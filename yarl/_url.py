@@ -780,16 +780,16 @@ def _encode_url(url_str: str, mode: Mode, backslashes: bool = True) -> "URL":
         # WHATWG mode keeps a "%" that does not start a "%XX" escape, RFC
         # mode encodes it as "%25"
         path = (WHATWG_PATH_REQUOTER if mode is _WHATWG else PATH_REQUOTER)(path)
-        if "." in path and (netloc or (mode is _WHATWG and scheme == "file")):
+        if mode is _WHATWG and scheme == "file" and not netloc and path[0] != "/":
             # A file URL always has an authority in WHATWG mode, also an
-            # empty one, and its path is absolute: "file:///a/../b" and
-            # "file:a/../b" are "file:///b".
-            if not netloc and path[0] != "/":
-                # As a reference the path is relative to the path of a file
-                # base, so join() takes the path as it is written.
-                cache["_join_path"] = path
-                path = f"/{path}"
-                empty |= EMPTY_AUTHORITY
+            # empty one, and its path is absolute: "file:a" is "file:///a".
+            # As a reference the path is relative to the path of a file
+            # base, so join() takes the path as it is written.
+            cache["_join_path"] = path
+            path = f"/{path}"
+            empty |= EMPTY_AUTHORITY
+        if "." in path and (netloc or (mode is _WHATWG and scheme == "file")):
+            # "file:///a/../b" and "file:a/../b" are "file:///b".
             path = _normalize_path(path, scheme, mode)
         elif not scheme and not netloc:
             path = _encode_relative_scheme_colon(path)
@@ -1272,10 +1272,13 @@ class URL:
         elif path and scheme and mode is not _WHATWG and "." in path:
             # Without an authority, as the parser does in RFC 3986 mode.
             path = remove_dot_segments(path)
-        elif path and scheme == "file" and "." in path:
+        elif path and scheme == "file" and mode is _WHATWG:
             # A file URL has an authority in WHATWG mode, also an empty one,
             # and its path is absolute.
-            path = normalize_file_path(path if path[0] == "/" else f"/{path}")
+            if path[0] != "/":
+                path = f"/{path}"
+            if "." in path:
+                path = normalize_file_path(path)
 
         if path and not self._scheme and not self._netloc and ":" in path:
             path = _encode_relative_colon(path, mode)
@@ -2814,14 +2817,21 @@ class URL:
                 # is the drive letter "C:" and "//C:" is no authority.
                 # "#" keeps a space before the query, which URL() would strip.
                 ref = encode_url(f"file:{join_path}#")
+                ref_path = ref._path
+                ref_empty = ref._empty & EMPTY_AUTHORITY
+                if (rootless := ref._cache.get("_join_path")) is not None:
+                    # "C|" is "file:///C:", but as a reference its path is
+                    # the rootless "C:", see _encode_url().
+                    ref_path = rootless
+                    ref_empty = 0
                 url = from_parts(
                     scheme,
                     ref._netloc,
-                    ref._path,
+                    ref_path,
                     url._query,
                     url._fragment,
                     url._mode,
-                    ref._empty & EMPTY_AUTHORITY | url._empty & ~EMPTY_AUTHORITY,
+                    ref_empty | url._empty & ~EMPTY_AUTHORITY,
                 )
             elif _is_pipe_drive_authority(join_path):
                 raise ValueError(
@@ -3314,13 +3324,20 @@ def _moved_url(url: "URL", scheme: str, mode: Mode) -> "URL":
         fragment = _WHATWG_FRAGMENT_CHARS_RE.sub(_pct_encode_match, fragment)
     elif "\\" in path and not _keeps_backslash(scheme, netloc, mode):
         path = path.replace("\\", "%5C")
-    if path and not url._path and not (url._netloc or url._empty & EMPTY_AUTHORITY):
-        # "file:" and "file:?q" became "file:///" and "file:///?q" in WHATWG
-        # mode, but as a reference they keep the path of a file base, as
-        # the parsed ones do, see _encode_url(). The cache of a from_parts()
-        # URL is shared, so this one gets its own.
+    if (
+        empty & EMPTY_AUTHORITY
+        and url._path[:1] != "/"
+        and not (url._netloc or url._empty & EMPTY_AUTHORITY)
+    ):
+        # "file:", "file:?q" and "file:a" became "file:///", "file:///?q"
+        # and "file:///a" in WHATWG mode, but as a reference they keep the
+        # path as written, relative to the path of a file base, as the
+        # parsed ones do, see _encode_url(). The cache of a from_parts() URL
+        # is shared, so this one gets its own.
         moved = from_parts_uncached(scheme, netloc, path, query, fragment, mode, empty)
-        moved._cache["_join_path"] = ""
+        moved._cache["_join_path"] = normalize_drive_letter(url._path).replace(
+            "\\", "%5C"
+        )
         return moved
     return from_parts(scheme, netloc, path, query, fragment, mode, empty)
 
@@ -3345,9 +3362,17 @@ def _moved_parts(
     if mode is not _WHATWG:
         return netloc, url._path, empty
     if not netloc:
-        if not url._path and scheme == "file":
-            # A file URL has an authority and a path, "/" at least.
-            return "", "/", empty | EMPTY_AUTHORITY
+        if scheme == "file" and (url._path[:1] != "/" or "|" in url._path):
+            # A file URL has an authority and an absolute path, "/" at
+            # least, as the parser gives for "file:", "file:a" and
+            # "file:C|/a", see _encode_url().
+            if (path := url._path)[:1] != "/":
+                path = f"/{path}"
+                empty |= EMPTY_AUTHORITY
+            path = normalize_drive_letter(path)
+            if "." in path:
+                path = normalize_file_path(path)
+            return "", path, empty
         return netloc, url._path, empty
     host = url.raw_host
     if (scheme in SPECIAL_SCHEMES or "[" in netloc) and host:
