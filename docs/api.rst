@@ -293,6 +293,29 @@ mode moves them from a WHATWG mode URL:
    These characters are kept as written in WHATWG mode; previously they
    were encoded.
 
+The path of a URL whose scheme is not special, which has no authority and
+whose path does not start with ``/``, such as ``sc:a b`` or ``mailto:a@b``, is
+an *opaque path* in WHATWG mode. As the WHATWG URL Standard does, it also
+keeps a space and ``"``, ``<``, ``>``, ``^``, ``{``, ``}`` and the backtick as
+written, except that a space right before ``?`` or ``#`` is written as
+``%20``; removing the query or the fragment keeps the path as it is. Methods
+that build a path from decoded values still encode them, and RFC 3986 mode
+rejects them:
+
+.. doctest::
+
+   >>> URL('sc:a b  ?q')
+   URL('sc:a b %20?q')
+   >>> URL('sc:a b  ?q').with_query(None)
+   URL('sc:a b %20')
+   >>> URL(URL('sc:a b'), mode='rfc')
+   URL('sc:a%20b', mode='rfc')
+
+.. versionchanged:: 1.26
+
+   The opaque path keeps these characters as written in WHATWG mode;
+   previously they were encoded.
+
 In WHATWG mode the host of a URL whose scheme is not special is an *opaque
 host*, as the WHATWG URL Standard parses it: it is neither lowercased nor
 encoded with IDNA, its control and non-ASCII characters are percent-encoded
@@ -1575,7 +1598,7 @@ section generates a new :class:`URL` instance.
       >>> URL('http://example.com/path/to?arg#frag').with_name('new')
       URL('http://example.com/path/new')
       >>> URL('http://example.com/path/to').with_name("ім'я")
-      URL('http://example.com/path/%D1%96%D0%BC'%D1%8F')
+      URL("http://example.com/path/%D1%96%D0%BC'%D1%8F")
 
 .. method:: URL.with_suffix(suffix="", *, keep_query=False, keep_fragment=False)
 
@@ -1792,6 +1815,16 @@ bad for memorizing by humans.
       'http://xn--jxagkqfkduily1i.eu/%E9%80%99%E8%A3%A1'
       >>> url.human_repr()
       'http://εμπορικόσήμα.eu/這裡'
+
+   In the query, a name without ``=`` and an empty pair are kept,
+   ``=``, ``;`` and their escapes are written as in the URL, and ``+``
+   is shown as a space. A space at either end of the result is written
+   as in the URL, since parsing strips spaces there:
+
+   .. doctest::
+
+      >>> URL('http://h/?a&b=1+2&c=x%3Dy+').human_repr()
+      'http://h/?a&b=1 2&c=x%3Dy+'
 
    An IPv6 zone identifier is written percent-encoded, as in
    ``str(url)``, since parsing does not accept a bare ``%`` zone

@@ -202,6 +202,7 @@ def test_with_scheme(url: str, expected: str) -> None:
         ("sc:/?q", "file:///?q", "file://host/?q"),
         ("sc:///", "file:///", "file:///"),
         ("sc:a?q", "file:///a?q", "file://host/dir/a?q"),
+        ("sc:a b?q", "file:///a%20b?q", "file://host/dir/a%20b?q"),
         ("sc:a/../b", "file:///b", "file://host/dir/b"),
         ("sc:./a#f", "file:///a#f", "file://host/dir/a#f"),
         ("sc:c|/x", "file:///c:/x", "file://host/c:/x"),

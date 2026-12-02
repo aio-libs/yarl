@@ -26,6 +26,15 @@ WHATWG_PATH_REQUOTER = _Quoter(
     protected=":/@!$&'()*+,;=" + WHATWG_PATH_CHARS,
     keep_invalid_pct=True,
 )
+# The opaque path of a non-special URL without an authority, such as
+# "sc:a b", uses the C0 control percent-encode set of the WHATWG URL Standard,
+# which also keeps " " and the characters below as written.
+WHATWG_OPAQUE_PATH_CHARS = WHATWG_PATH_CHARS + ' "<>^`{}'
+WHATWG_OPAQUE_PATH_REQUOTER = _Quoter(
+    safe="@:",
+    protected=":/@!$&'()*+,;=" + WHATWG_OPAQUE_PATH_CHARS,
+    keep_invalid_pct=True,
+)
 WHATWG_QUERY_REQUOTER = _Quoter(
     safe="?/:@",
     protected="=+&;" + WHATWG_QUERY_CHARS,
