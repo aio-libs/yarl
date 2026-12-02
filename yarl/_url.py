@@ -3066,10 +3066,22 @@ class URL:
         if "%" in self._query and _WHATWG_QUERY_PCT_RE.search(self._query):
             query_string = _human_query(self._query)
         else:
-            query_string = "&".join(
-                f"{human_quote(k, '#&+;=')}={human_quote(v, '#&+;=')}"
-                for k, v in self.query.items()
-            )
+            # A name without "=" and an empty pair stay as they are written,
+            # "?a&&b" is not "?a=&b=", see _human_query(). The query has
+            # the pairs that are not empty, in order.
+            pairs = iter(self.query.items())
+            query_parts: list[str] = []
+            for raw_pair in self._query.split("&"):
+                if not raw_pair:
+                    query_parts.append("")
+                    continue
+                k, v = next(pairs)
+                k = cast(str, human_quote(k, "#&+;="))
+                if "=" in raw_pair:
+                    query_parts.append(f"{k}={human_quote(v, '#&+;=')}")
+                else:
+                    query_parts.append(k)
+            query_string = "&".join(query_parts)
         if "%" in self._fragment and _WHATWG_FRAGMENT_PCT_RE.search(self._fragment):
             fragment: str | None = _human_kept(
                 self._fragment, "", _WHATWG_FRAGMENT_PCT_RE
@@ -3250,7 +3262,9 @@ def _human_kept(
 def _human_query(raw: str) -> str:
     """Return the query of human_repr() for a raw query with kept escapes.
 
-    The pairs are split as query_to_pairs() does, see _human_kept().
+    The pairs are split as query_to_pairs() does, see _human_kept(). A name
+    without "=" and an empty pair stay as they are written, so that the
+    query of human_repr() is the same query.
     """
     return "&".join(
         "=".join(
@@ -3258,7 +3272,6 @@ def _human_query(raw: str) -> str:
             for part in pair.split("=", 1)
         )
         for pair in raw.split("&")
-        if pair
     )
 
 

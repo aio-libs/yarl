@@ -2640,6 +2640,26 @@ def test_human_repr_delimiters() -> None:
     )
 
 
+@pytest.mark.parametrize("mode", [Mode.WHATWG, Mode.RFC])
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("?hi", "?hi"),
+        ("?a", "?a"),
+        ("?a=&b", "?a=&b"),
+        ("?=b", "?=b"),
+        ("?&&", "?&&"),
+        ("?a=1&&b=%2F", "?a=1&&b=/"),
+        ("?&a", "?&a"),
+        ("?a&", "?a&"),
+    ],
+)
+def test_human_repr_query_as_written(query: str, expected: str, mode: Mode) -> None:
+    url = URL(f"http://h/{query}", mode=mode)
+    assert url.human_repr() == f"http://h/{expected}"
+    assert URL(url.human_repr(), mode=mode) == url
+
+
 def test_human_repr_non_printable() -> None:
     url = URL.build(
         scheme="http",

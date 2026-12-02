@@ -1,0 +1,4 @@
+Kept a query name without ``=`` and an empty query pair as written in
+:meth:`~yarl.URL.human_repr`, which wrote ``?hi`` as ``?hi=`` and dropped the
+empty pair of ``?a=1&&b=2``, so that the URL it gives is the same URL
+-- by :user:`asvetlov`.
