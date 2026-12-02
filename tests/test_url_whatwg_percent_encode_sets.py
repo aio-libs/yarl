@@ -91,6 +91,17 @@ def test_human_repr_keeps_escapes(url: str, expected: str) -> None:
     assert URL(parsed.human_repr()) == parsed
 
 
+@pytest.mark.parametrize(
+    "url", ["http://h/a%5bb%7c", "http://h/?a=%5e%7c%60", "http://h/#%23%5b%7d"]
+)
+def test_human_repr_keeps_lowercase_escapes(url: str) -> None:
+    # encoded=True keeps the case of an escape; decoding it would give a
+    # character that WHATWG mode keeps as written.
+    parsed = URL(url, encoded=True)
+    assert parsed.human_repr() == url
+    assert URL(parsed.human_repr(), encoded=True) == parsed
+
+
 def test_human_repr_query_pairs() -> None:
     # The pairs are split and decoded as for URL.query: an empty pair is
     # dropped, "+" is a space and "%2B" stays encoded.

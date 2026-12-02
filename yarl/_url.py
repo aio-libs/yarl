@@ -3217,13 +3217,14 @@ _NUMERIC_HOST_TAIL = frozenset("0123456789abcdefxABCDEFX.")
 
 
 # The characters that WHATWG mode keeps as written in each component and
-# RFC 3986 mode does not allow, see WHATWG_PATH_CHARS, and their escapes.
+# RFC 3986 mode does not allow, see WHATWG_PATH_CHARS, and their escapes in
+# either case: encoded=True keeps "%5b".
 _WHATWG_PATH_CHARS_RE = re.compile(f"[{re.escape(WHATWG_PATH_CHARS)}]")
 _WHATWG_QUERY_CHARS_RE = re.compile(f"[{re.escape(WHATWG_QUERY_CHARS)}]")
 _WHATWG_FRAGMENT_CHARS_RE = re.compile(f"[{re.escape(WHATWG_FRAGMENT_CHARS)}]")
-_WHATWG_PATH_PCT_RE = re.compile("(%(?:5[B-D]|7C))")
-_WHATWG_QUERY_PCT_RE = re.compile("(%(?:5[B-E]|60|7[B-D]))")
-_WHATWG_FRAGMENT_PCT_RE = re.compile("(%(?:23|5[B-E]|7[B-D]))")
+_WHATWG_PATH_PCT_RE = re.compile("(%(?:5[B-D]|7C))", re.IGNORECASE)
+_WHATWG_QUERY_PCT_RE = re.compile("(%(?:5[B-E]|60|7[B-D]))", re.IGNORECASE)
+_WHATWG_FRAGMENT_PCT_RE = re.compile("(%(?:23|5[B-E]|7[B-D]))", re.IGNORECASE)
 
 
 def _pct_encode_match(match: "re.Match[str]") -> str:
