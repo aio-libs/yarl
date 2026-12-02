@@ -218,7 +218,9 @@ def test_invalid_reference_rejected(url: str) -> None:
 
 
 # Section 2.1: WHATWG mode percent-encodes characters outside the URI
-# grammar, but keeps "\\" in the query and the fragment, as WHATWG does; RFC
+# grammar, but keeps those that the percent-encode set of the component does
+# not have, as WHATWG does: "[", "]" and "|" in the path, "\\", "^", "{"
+# and "}" too in the query and the fragment, and backtick in the query. RFC
 # 3986 mode rejects them, see tests/test_url_rfc_grammar.py.
 @pytest.mark.parametrize(
     ("url", "expected"),
@@ -227,15 +229,15 @@ def test_invalid_reference_rejected(url: str) -> None:
         # No "\\" in the path: WHATWG mode reads it as "/".
         (
             'http://example.com/"<>^`{|}[]',
-            "http://example.com/%22%3C%3E%5E%60%7B%7C%7D%5B%5D",
+            "http://example.com/%22%3C%3E%5E%60%7B|%7D[]",
         ),
         (
             'http://example.com/?"<>\\^`{|}[]',
-            "http://example.com/?%22%3C%3E\\%5E%60%7B%7C%7D%5B%5D",
+            "http://example.com/?%22%3C%3E\\^`{|}[]",
         ),
         (
             'http://example.com/#"<>\\^`{|}[]',
-            "http://example.com/#%22%3C%3E\\%5E%60%7B%7C%7D%5B%5D",
+            "http://example.com/#%22%3C%3E\\^%60{|}[]",
         ),
         ("http://example.com/\u00e9", "http://example.com/%C3%A9"),
     ],

@@ -268,6 +268,31 @@ a URL string:
    A ``%`` that does not start a percent-encoded octet is kept in WHATWG
    mode; previously it was encoded as ``%25``.
 
+WHATWG mode keeps the characters that RFC 3986 does not allow and the
+percent-encode set of the WHATWG URL Standard for the component does not
+have: ``[``, ``]`` and ``|`` in the path, ``[``, ``]``, ``^``, ``|``, ``{``,
+``}`` and the backtick in the query, and ``#``, ``[``, ``]``, ``^``, ``|``, ``{`` and
+``}`` in the fragment. Their percent-encoded octets stay encoded, and
+:meth:`URL.with_query`, :meth:`URL.with_fragment` and the other methods that
+build a query or a fragment from decoded values keep them too; methods that
+build a path from decoded values still encode them. RFC 3986 mode rejects
+them in a URL string and encodes them when :meth:`URL.join` or a change of
+mode moves them from a WHATWG mode URL:
+
+.. doctest::
+
+   >>> URL('http://example.com/a[1]?b[]=^{}#c#d')
+   URL('http://example.com/a[1]?b[]=^{}#c#d')
+   >>> URL('http://example.com/').with_query({'b[]': '1'})
+   URL('http://example.com/?b[]=1')
+   >>> URL(URL('http://example.com/a[1]?b[]=1'), mode='rfc')
+   URL('http://example.com/a%5B1%5D?b%5B%5D=1', mode='rfc')
+
+.. versionchanged:: 1.26
+
+   These characters are kept as written in WHATWG mode; previously they
+   were encoded.
+
 In WHATWG mode the host of a URL whose scheme is not special is an *opaque
 host*, as the WHATWG URL Standard parses it: it is neither lowercased nor
 encoded with IDNA, its control and non-ASCII characters are percent-encoded

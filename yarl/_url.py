@@ -1,6 +1,6 @@
 import re
 import warnings
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from enum import Enum, StrEnum
 from functools import _CacheInfo, lru_cache
 from importlib.util import find_spec
@@ -81,9 +81,13 @@ from ._quoters import (
     QUOTER,
     REQUOTER,
     UNQUOTER,
+    UNQUOTER_PLUS,
+    WHATWG_FRAGMENT_CHARS,
     WHATWG_FRAGMENT_QUOTER,
     WHATWG_FRAGMENT_REQUOTER,
+    WHATWG_PATH_CHARS,
     WHATWG_PATH_REQUOTER,
+    WHATWG_QUERY_CHARS,
     WHATWG_QUERY_PART_QUOTER,
     WHATWG_QUERY_QUOTER,
     WHATWG_QUERY_REQUOTER,
@@ -2750,6 +2754,9 @@ class URL:
                 )
             # The result follows the base URL's compatibility mode.
             return url if url._mode is self._mode else URL(url, mode=self._mode)
+        if self._mode is not _WHATWG and url._mode is _WHATWG:
+            # RFC 3986 mode does not allow what WHATWG mode keeps as written.
+            url = _rfc_reference(url)
 
         if (
             not self._netloc
@@ -3033,12 +3040,16 @@ class URL:
             except ValueError:
                 host = raw_host
         # A "\\" written as is and "%5C" both stay as they are, see
-        # _keeps_backslash(). An empty path stays empty where str() keeps it
-        # so, see __str__().
-        if "\\" in self._path and _keeps_backslash(
-            self._scheme, self._netloc, self._mode
+        # _keeps_backslash(), as do "[" and "%5B" and the others that WHATWG
+        # mode keeps, see WHATWG_PATH_CHARS. An empty path stays empty where
+        # str() keeps it so, see __str__().
+        if (
+            "%" in self._path
+            and _WHATWG_PATH_PCT_RE.search(self._path)
+            or "\\" in self._path
+            and _keeps_backslash(self._scheme, self._netloc, self._mode)
         ):
-            path: str | None = _human_backslashes(self._path, "#?")
+            path: str | None = _human_kept(self._path, "#?", _WHATWG_PATH_PCT_RE)
         elif (
             self._path
             or self._scheme in SPECIAL_SCHEMES
@@ -3052,13 +3063,17 @@ class URL:
             assert path is not None
         if not self._scheme and not self._netloc:
             path = _encode_relative_colon(path, self._mode)
-        unsafe = "#&+;=\\" if "%5C" in self._query else "#&+;="
-        query_string = "&".join(
-            f"{human_quote(k, unsafe)}={human_quote(v, unsafe)}"
-            for k, v in self.query.items()
-        )
-        if "%5C" in self._fragment:
-            fragment: str | None = _human_backslashes(self._fragment, "")
+        if "%" in self._query and _WHATWG_QUERY_PCT_RE.search(self._query):
+            query_string = _human_query(self._query)
+        else:
+            query_string = "&".join(
+                f"{human_quote(k, '#&+;=')}={human_quote(v, '#&+;=')}"
+                for k, v in self.query.items()
+            )
+        if "%" in self._fragment and _WHATWG_FRAGMENT_PCT_RE.search(self._fragment):
+            fragment: str | None = _human_kept(
+                self._fragment, "", _WHATWG_FRAGMENT_PCT_RE
+            )
         else:
             fragment = human_quote(self.fragment, "")
         if TYPE_CHECKING:
@@ -3201,11 +3216,67 @@ _HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
 _NUMERIC_HOST_TAIL = frozenset("0123456789abcdefxABCDEFX.")
 
 
-def _human_backslashes(raw: str, unsafe: str) -> str:
-    """Decode raw for human_repr(), keeping "\\" and "%5C" as they are."""
-    return "%5C".join(
-        cast(str, human_quote(UNQUOTER(part), unsafe)) for part in raw.split("%5C")
+# The characters that WHATWG mode keeps as written in each component and
+# RFC 3986 mode does not allow, see WHATWG_PATH_CHARS, and their escapes in
+# either case: encoded=True keeps "%5b".
+_WHATWG_PATH_CHARS_RE = re.compile(f"[{re.escape(WHATWG_PATH_CHARS)}]")
+_WHATWG_QUERY_CHARS_RE = re.compile(f"[{re.escape(WHATWG_QUERY_CHARS)}]")
+_WHATWG_FRAGMENT_CHARS_RE = re.compile(f"[{re.escape(WHATWG_FRAGMENT_CHARS)}]")
+_WHATWG_PATH_PCT_RE = re.compile("(%(?:5[B-D]|7C))", re.IGNORECASE)
+_WHATWG_QUERY_PCT_RE = re.compile("(%(?:5[B-E]|60|7[B-D]))", re.IGNORECASE)
+_WHATWG_FRAGMENT_PCT_RE = re.compile("(%(?:23|5[B-E]|7[B-D]))", re.IGNORECASE)
+
+
+def _pct_encode_match(match: "re.Match[str]") -> str:
+    return f"%{ord(match[0]):02X}"
+
+
+def _human_kept(
+    raw: str,
+    unsafe: str,
+    pct_re: "re.Pattern[str]",
+    unquoter: Callable[[str], str] = UNQUOTER,
+) -> str:
+    """Decode raw for human_repr(), keeping the escapes that pct_re matches.
+
+    WHATWG mode keeps "[" and others as written and their escapes encoded
+    (see WHATWG_PATH_CHARS), so decoding an escape would change the URL.
+    """
+    parts = pct_re.split(raw)
+    parts[::2] = [cast(str, human_quote(unquoter(part), unsafe)) for part in parts[::2]]
+    return "".join(parts)
+
+
+def _human_query(raw: str) -> str:
+    """Return the query of human_repr() for a raw query with kept escapes.
+
+    The pairs are split as query_to_pairs() does, see _human_kept().
+    """
+    return "&".join(
+        "=".join(
+            _human_kept(part, "#&+;=", _WHATWG_QUERY_PCT_RE, UNQUOTER_PLUS)
+            for part in pair.split("=", 1)
+        )
+        for pair in raw.split("&")
+        if pair
     )
+
+
+def _rfc_reference(url: "URL") -> "URL":
+    """Return url, a WHATWG mode URL, with the characters that only WHATWG
+    mode keeps as written encoded, for join() into an RFC 3986 mode base.
+    """
+    path = _WHATWG_PATH_CHARS_RE.sub(_pct_encode_match, url._path)
+    query = _WHATWG_QUERY_CHARS_RE.sub(_pct_encode_match, url._query)
+    fragment = _WHATWG_FRAGMENT_CHARS_RE.sub(_pct_encode_match, url._fragment)
+    if path is url._path and query is url._query and fragment is url._fragment:
+        return url
+    ref = from_parts_uncached(
+        url._scheme, url._netloc, path, query, fragment, url._mode, url._empty
+    )
+    if "_join_path" in url._cache:
+        url._keep_join_path(ref)
+    return ref
 
 
 def _keeps_backslash(scheme: str, netloc: str, mode: Mode) -> bool:
@@ -3233,19 +3304,25 @@ def _reference_path(path: str, scheme: str, netloc: str, mode: Mode) -> str:
 def _moved_url(url: "URL", scheme: str, mode: Mode) -> "URL":
     """Return url moved under scheme and mode, see _moved_parts()."""
     netloc, path, empty = _moved_parts(url, scheme, mode, url._empty)
-    if "\\" in path and not _keeps_backslash(scheme, netloc, mode):
+    query = url._query
+    fragment = url._fragment
+    if mode is not _WHATWG and url._mode is _WHATWG:
+        # RFC 3986 mode does not allow what WHATWG mode keeps as written,
+        # see WHATWG_PATH_CHARS.
+        path = _WHATWG_PATH_CHARS_RE.sub(_pct_encode_match, path)
+        query = _WHATWG_QUERY_CHARS_RE.sub(_pct_encode_match, query)
+        fragment = _WHATWG_FRAGMENT_CHARS_RE.sub(_pct_encode_match, fragment)
+    elif "\\" in path and not _keeps_backslash(scheme, netloc, mode):
         path = path.replace("\\", "%5C")
     if path and not url._path and not (url._netloc or url._empty & EMPTY_AUTHORITY):
         # "file:" and "file:?q" became "file:///" and "file:///?q" in WHATWG
         # mode, but as a reference they keep the path of a file base, as
         # the parsed ones do, see _encode_url(). The cache of a from_parts()
         # URL is shared, so this one gets its own.
-        moved = from_parts_uncached(
-            scheme, netloc, path, url._query, url._fragment, mode, empty
-        )
+        moved = from_parts_uncached(scheme, netloc, path, query, fragment, mode, empty)
         moved._cache["_join_path"] = ""
         return moved
-    return from_parts(scheme, netloc, path, url._query, url._fragment, mode, empty)
+    return from_parts(scheme, netloc, path, query, fragment, mode, empty)
 
 
 def _moved_parts(

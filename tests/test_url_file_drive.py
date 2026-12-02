@@ -26,12 +26,12 @@ class BuildArgs(TypedDict, total=False):
         ("file:///C|/m", "file:///C:/m", None),
         ("file:///w|", "file:///w:", None),
         ("file://host/C|/x", "file://host/C:/x", None),
-        ("file:/C||/m/", "file:///C%7C%7C/m/", None),
-        ("file:///C|a", "file:///C%7Ca", None),
-        ("file:///a/C|", "file:///a/C%7C", None),
-        ("file:////C|/", "file:////C%7C/", None),
+        ("file:/C||/m/", "file:///C||/m/", None),
+        ("file:///C|a", "file:///C|a", None),
+        ("file:///a/C|", "file:///a/C|", None),
+        ("file:////C|/", "file:////C|/", None),
         ("file:///C%7C/", "file:///C%7C/", "file:///C%7C/"),
-        ("http://h/C|/", "http://h/C%7C/", None),
+        ("http://h/C|/", "http://h/C|/", None),
         # A drive letter in the authority is the start of the path.
         ("file://C:/x", "file:///C:/x", "file://c/x"),
         ("file://C|/", "file:///C:/", None),
@@ -61,7 +61,7 @@ def test_parse_rootless() -> None:
     # The path stays rootless, as for "file:a/b".
     assert str(URL("file:C|/m/")) == "file:///C:/m/"
     assert URL("file:C|/m/").raw_path == "C:/m/"
-    assert str(URL("file:C||/m/")) == "file:///C%7C%7C/m/"
+    assert str(URL("file:C||/m/")) == "file:///C||/m/"
 
 
 @pytest.mark.parametrize(
@@ -121,8 +121,8 @@ def test_parse_parts() -> None:
             "file:///c:////foo/bar.html",
         ),
         # Not a drive letter.
-        ("file://host/dir/file", "C|a", "file://host/dir/C%7Ca"),
-        ("file://host/dir/file", "a|b", "file://host/dir/a%7Cb"),
+        ("file://host/dir/file", "C|a", "file://host/dir/C|a"),
+        ("file://host/dir/file", "a|b", "file://host/dir/a|b"),
         ("file://host/dir/file", "C:/x", "c:/x"),
         # An absolute path keeps the drive letter of the base.
         ("file:///C:/a/b", "/", "file:///C:/"),
@@ -149,8 +149,8 @@ def test_parse_parts() -> None:
         ("file:///tmp/mock/path", "\\\\C|\\foo", "file:///C:/foo"),
         # Other schemes read "//d:" as a host.
         ("http://h/a", "//d:", "http://d"),
-        ("http://h/a", "/C|/x", "http://h/C%7C/x"),
-        ("sc://h/a", "C|/x", "sc://h/C%7C/x"),
+        ("http://h/a", "/C|/x", "http://h/C|/x"),
+        ("sc://h/a", "C|/x", "sc://h/C|/x"),
         ("http://h/C:/a", "..", "http://h/"),
     ],
 )
