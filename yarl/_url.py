@@ -66,6 +66,7 @@ from ._query import (
     get_str_query,
     get_str_query_from_iterable,
     get_str_query_from_sequence_iterable,
+    get_str_query_whatwg,
 )
 from ._quoters import (
     FRAGMENT_QUOTER,
@@ -74,13 +75,17 @@ from ._quoters import (
     PATH_REQUOTER,
     PATH_SAFE_UNQUOTER,
     QS_UNQUOTER,
+    QUERY_PART_QUOTER,
     QUERY_QUOTER,
     QUERY_REQUOTER,
     QUOTER,
     REQUOTER,
     UNQUOTER,
+    WHATWG_FRAGMENT_QUOTER,
     WHATWG_FRAGMENT_REQUOTER,
     WHATWG_PATH_REQUOTER,
+    WHATWG_QUERY_PART_QUOTER,
+    WHATWG_QUERY_QUOTER,
     WHATWG_QUERY_REQUOTER,
     ZONE_ID_UNQUOTER,
     human_quote,
@@ -598,7 +603,7 @@ def _backslashes(url_str: str) -> tuple[str, bool]:
     RFC 3986 has no "\\" in its grammar, so RFC 3986 mode rejects it (see
     _check_rfc_url()). The WHATWG URL Standard reads it as "/" in the
     authority and the path of a special URL, and so does WHATWG mode; other
-    schemes keep it, percent-encoded, as do the query and the fragment.
+    schemes keep it as written, as do the query and the fragment.
 
     Return the string with "\\" read as "/" and whether it is a relative
     reference, whose "\\" is read as "/" only when it is joined with a
@@ -1145,7 +1150,11 @@ class URL:
             )
 
         if query:
-            query_string = get_str_query(query) or ""
+            # WHATWG mode keeps "\\" in the query and the fragment, as the
+            # parser does.
+            query_string = (get_str_query_whatwg if mode is _WHATWG else get_str_query)(
+                query
+            ) or ""
 
         if encoded:
             return build_pre_encoded_url(
@@ -1267,9 +1276,15 @@ class URL:
             path = _encode_relative_colon(path, mode)
         self._path = path
         if not query and query_string:
-            query_string = QUERY_QUOTER(query_string)
+            query_string = (WHATWG_QUERY_QUOTER if mode is _WHATWG else QUERY_QUOTER)(
+                query_string
+            )
         self._query = query_string
-        self._fragment = FRAGMENT_QUOTER(fragment) if fragment else fragment
+        if fragment:
+            fragment = (WHATWG_FRAGMENT_QUOTER if mode is _WHATWG else FRAGMENT_QUOTER)(
+                fragment
+            )
+        self._fragment = fragment
         self._cache = {}
         self._mode = mode
         if scheme == "file" and mode is _WHATWG:
@@ -1357,9 +1372,13 @@ class URL:
         )
 
     def __repr__(self) -> str:
+        val = str(self)
+        if "\\" in val:
+            # WHATWG mode keeps "\\" outside a special path.
+            val = val.replace("\\", "\\\\")
         if self._mode is Mode.WHATWG:
-            return f"{self.__class__.__name__}('{str(self)}')"
-        return f"{self.__class__.__name__}('{str(self)}', mode='{self._mode}')"
+            return f"{self.__class__.__name__}('{val}')"
+        return f"{self.__class__.__name__}('{val}', mode='{self._mode}')"
 
     def __bytes__(self) -> bytes:
         return str(self).encode("ascii")
@@ -2352,7 +2371,9 @@ class URL:
 
         """
         # N.B. doesn't cleanup query/fragment
-        query = get_str_query(*args, **kwargs) or ""
+        query = (get_str_query_whatwg if self._mode is _WHATWG else get_str_query)(
+            *args, **kwargs
+        ) or ""
         url = from_parts_uncached(
             self._scheme,
             self._netloc,
@@ -2382,7 +2403,11 @@ class URL:
         >>> url.extend_query(a=3, c=4)
         URL('http://example.com/?a=1&b=2&a=3&c=4')
         """
-        if not (new_query := get_str_query(*args, **kwargs)):
+        if not (
+            new_query := (
+                get_str_query_whatwg if self._mode is _WHATWG else get_str_query
+            )(*args, **kwargs)
+        ):
             return self
         if query := self._query:
             # both strings are already encoded so we can use a simple
@@ -2442,11 +2467,25 @@ class URL:
         elif isinstance(in_query, Mapping):
             qm: MultiDict[QueryVariable] = MultiDict(self._parsed_query)
             qm.update(in_query)
-            query = get_str_query_from_sequence_iterable(qm.items())
+            query = get_str_query_from_sequence_iterable(
+                qm.items(),
+                (
+                    WHATWG_QUERY_PART_QUOTER
+                    if self._mode is _WHATWG
+                    else QUERY_PART_QUOTER
+                ),
+            )
         elif isinstance(in_query, str):
             qstr: MultiDict[str] = MultiDict(self._parsed_query)
             qstr.update(query_to_pairs(in_query))
-            query = get_str_query_from_iterable(qstr.items())
+            query = get_str_query_from_iterable(
+                qstr.items(),
+                (
+                    WHATWG_QUERY_PART_QUOTER
+                    if self._mode is _WHATWG
+                    else QUERY_PART_QUOTER
+                ),
+            )
         elif isinstance(in_query, (bytes, bytearray, memoryview)):
             msg = "Invalid query type: bytes, bytearray and memoryview are forbidden"
             raise TypeError(msg)
@@ -2459,7 +2498,14 @@ class URL:
                 in_query = cast(Sequence[tuple[str | istr, SimpleQuery]], in_query)
             qs: MultiDict[SimpleQuery] = MultiDict(self._parsed_query)
             qs.update(in_query)
-            query = get_str_query_from_iterable(qs.items())
+            query = get_str_query_from_iterable(
+                qs.items(),
+                (
+                    WHATWG_QUERY_PART_QUOTER
+                    if self._mode is _WHATWG
+                    else QUERY_PART_QUOTER
+                ),
+            )
         else:
             raise TypeError(
                 "Invalid query type: only str, mapping or "
@@ -2508,7 +2554,9 @@ class URL:
         elif not isinstance(fragment, str):
             raise TypeError("Invalid fragment type")
         else:
-            raw_fragment = FRAGMENT_QUOTER(fragment)
+            raw_fragment = (
+                WHATWG_FRAGMENT_QUOTER if self._mode is _WHATWG else FRAGMENT_QUOTER
+            )(fragment)
         if empty := self._empty:
             if self._fragment == raw_fragment and not empty & EMPTY_FRAGMENT:
                 return self
@@ -2789,6 +2837,8 @@ class URL:
                 join_netloc, join_path, join_empty = _moved_parts(
                     url, scheme, self._mode, 0
                 )
+            if "\\" in join_path:
+                join_path = _reference_path(join_path, scheme, join_netloc, self._mode)
             return from_parts(
                 scheme,
                 join_netloc,
@@ -2801,6 +2851,8 @@ class URL:
 
         orig_path = self._path
         if join_path := url._path:
+            if "\\" in join_path:
+                join_path = _reference_path(join_path, scheme, self._netloc, self._mode)
             if scheme == "file" and self._mode is _WHATWG:
                 path = _file_join_path(orig_path, join_path)
             else:
@@ -2851,6 +2903,8 @@ class URL:
                 join_netloc, join_path, join_empty = _moved_parts(
                     url, scheme, self._mode, join_empty
                 )
+            if "\\" in join_path:
+                join_path = _reference_path(join_path, scheme, join_netloc, self._mode)
             return from_parts(
                 scheme,
                 join_netloc,
@@ -2864,6 +2918,8 @@ class URL:
         orig_path = self._path
         has_authority = self._netloc or self._empty & EMPTY_AUTHORITY
         if join_path := url._path:
+            if "\\" in join_path:
+                join_path = _reference_path(join_path, scheme, self._netloc, self._mode)
             if scheme == "file" and self._mode is _WHATWG:
                 path = _file_join_path(orig_path, join_path)
             else:
@@ -2959,9 +3015,14 @@ class URL:
                 _check_netloc(host)
             except ValueError:
                 host = raw_host
-        # WHATWG mode reads "\\" in the path as "/", so it stays encoded.
-        # An empty path stays empty where str() keeps it so, see __str__().
-        if (
+        # A "\\" written as is and "%5C" both stay as they are, see
+        # _keeps_backslash(). An empty path stays empty where str() keeps it
+        # so, see __str__().
+        if "\\" in self._path and _keeps_backslash(
+            self._scheme, self._netloc, self._mode
+        ):
+            path: str | None = _human_backslashes(self._path, "#?")
+        elif (
             self._path
             or self._scheme in SPECIAL_SCHEMES
             or not self._scheme
@@ -2974,11 +3035,15 @@ class URL:
             assert path is not None
         if not self._scheme and not self._netloc:
             path = _encode_relative_colon(path, self._mode)
+        unsafe = "#&+;=\\" if "%5C" in self._query else "#&+;="
         query_string = "&".join(
-            "{}={}".format(human_quote(k, "#&+;="), human_quote(v, "#&+;="))
+            f"{human_quote(k, unsafe)}={human_quote(v, unsafe)}"
             for k, v in self.query.items()
         )
-        fragment = human_quote(self.fragment, "")
+        if "%5C" in self._fragment:
+            fragment: str | None = _human_backslashes(self._fragment, "")
+        else:
+            fragment = human_quote(self.fragment, "")
         if TYPE_CHECKING:
             assert fragment is not None
         if host is None and self._netloc:
@@ -3119,9 +3184,40 @@ _HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
 _NUMERIC_HOST_TAIL = frozenset("0123456789abcdefxABCDEFX.")
 
 
+def _human_backslashes(raw: str, unsafe: str) -> str:
+    """Decode raw for human_repr(), keeping "\\" and "%5C" as they are."""
+    return "%5C".join(
+        cast(str, human_quote(UNQUOTER(part), unsafe)) for part in raw.split("%5C")
+    )
+
+
+def _keeps_backslash(scheme: str, netloc: str, mode: Mode) -> bool:
+    """Tell if the path of a URL can have "\\" as written.
+
+    Only WHATWG mode keeps it, in the path of a URL whose scheme is not
+    special and of a relative reference without an authority. A special URL
+    and a network-path reference read it as "/" (see _backslashes()), and
+    RFC 3986 mode rejects it, so their paths have "%5C" instead.
+    """
+    return mode is _WHATWG and (scheme not in SPECIAL_SCHEMES if scheme else not netloc)
+
+
+def _reference_path(path: str, scheme: str, netloc: str, mode: Mode) -> str:
+    """Return the path of a reference joined into a URL, see join().
+
+    A reference keeps "\\" as written, which the URL may read as "/" or
+    reject, see _keeps_backslash().
+    """
+    if _keeps_backslash(scheme, netloc, mode):
+        return path
+    return path.replace("\\", "%5C")
+
+
 def _moved_url(url: "URL", scheme: str, mode: Mode) -> "URL":
     """Return url moved under scheme and mode, see _moved_parts()."""
     netloc, path, empty = _moved_parts(url, scheme, mode, url._empty)
+    if "\\" in path and not _keeps_backslash(scheme, netloc, mode):
+        path = path.replace("\\", "%5C")
     if path and not url._path and not (url._netloc or url._empty & EMPTY_AUTHORITY):
         # "file:" and "file:?q" became "file:///" and "file:///?q" in WHATWG
         # mode, but as a reference they keep the path of a file base, as
