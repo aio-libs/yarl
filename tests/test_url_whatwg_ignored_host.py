@@ -57,6 +57,34 @@ def test_rejected(host: str) -> None:
         URL.build(scheme="https", host=host)
 
 
+def test_ipv6_rejected() -> None:
+    # WHATWG parses an IPv6 address as written, without domain to ASCII.
+    with pytest.raises(ValueError, match="cannot contain"):
+        URL("http://[::\xad1]/")
+    with pytest.raises(ValueError, match="cannot contain"):
+        URL.build(scheme="http", host="::\xad1")
+
+
+@pytest.mark.parametrize(
+    "url", ["http://127.0.0.%\xad31/", "http://a%\xad41b/", "http://1.2.3.4%\xad31/"]
+)
+def test_no_escape_made(url: str) -> None:
+    # WHATWG percent-decodes before it drops the soft hyphen, so the "%"
+    # left in front of the digits does not start an escape.
+    with pytest.raises(ValueError, match="once percent-decoded"):
+        URL(url)
+
+
+def test_mixed_escape() -> None:
+    assert str(URL("http://a%41\xadb/")) == "http://aab/"
+
+
+def test_forbidden_left_in_authority() -> None:
+    # URL.build(authority=...) does not validate the host otherwise.
+    with pytest.raises(ValueError, match="cannot contain '/'"):
+        URL.build(scheme="http", authority="a\xad/b", path="/p")
+
+
 def test_rejected_reports_not_ignored() -> None:
     with pytest.raises(ValueError, match=r"cannot contain '\\u200e' \(at position 3\)"):
         URL("https://a\xadb\u200ec/")

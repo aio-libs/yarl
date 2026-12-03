@@ -3936,16 +3936,23 @@ def _encode_host(
     # _rfc_host_error(). Any other default-ignorable code point is rejected
     # on every path (this runs regardless of ``validate_host`` since the
     # plain ``URL(str)`` constructor encodes with ``validate_host=False``), as
-    # are the hosts with nothing left once they are dropped.
+    # are the hosts with nothing left once they are dropped and the hosts
+    # with ":", an IPv6 address that WHATWG parses as written. The host left
+    # is checked for forbidden characters whatever ``validate_host`` says,
+    # as a non-ASCII host is below. WHATWG percent-decodes before domain to
+    # ASCII, so "%" followed by a dropped code point does not start an
+    # escape: the WHATWG host is decoded from the host as written.
     if invalid := _DEFAULT_IGNORABLE_RE.search(host):
-        if (not_ignored := _uts46_not_ignored(host)) is None and (
-            stripped := _DEFAULT_IGNORABLE_RE.sub("", host)
-        ):
-            encoded, whatwg_host, _ = _encode_host(
-                stripped, validate_host, reject_empty_zone=reject_empty_zone
-            )
-            return encoded, whatwg_host, True
-        invalid = not_ignored or invalid
+        if ":" not in host:
+            if (not_ignored := _uts46_not_ignored(host)) is not None:
+                invalid = not_ignored
+            elif stripped := _DEFAULT_IGNORABLE_RE.sub("", host):
+                encoded, whatwg_host, _ = _encode_host(
+                    stripped, True, reject_empty_zone=reject_empty_zone
+                )
+                if "%" in stripped:
+                    whatwg_host = _whatwg_decoded_host(host)
+                return encoded, whatwg_host, True
         raise ValueError(
             f"Host {host!r} cannot contain {invalid.group()!r} "
             f"(at position {invalid.start()})"
