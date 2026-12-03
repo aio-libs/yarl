@@ -3939,20 +3939,28 @@ def _encode_host(
     # are the hosts with nothing left once they are dropped and the hosts
     # with ":", an IPv6 address that WHATWG parses as written. The host left
     # is checked for forbidden characters whatever ``validate_host`` says,
-    # as a non-ASCII host is below. WHATWG percent-decodes before domain to
-    # ASCII, so "%" followed by a dropped code point does not start an
-    # escape: the WHATWG host is decoded from the host as written.
+    # as a non-ASCII host is below, unless it is percent-encoded: WHATWG
+    # checks it once decoded, see _whatwg_decoded_host(). WHATWG
+    # percent-decodes before domain to ASCII, so "%" followed by a dropped
+    # code point does not start an escape: such a host is rejected for any
+    # scheme, as WHATWG rejects the "%" left, and the WHATWG host is decoded
+    # from the host as written.
     if invalid := _DEFAULT_IGNORABLE_RE.search(host):
         if ":" not in host:
             if (not_ignored := _uts46_not_ignored(host)) is not None:
                 invalid = not_ignored
             elif stripped := _DEFAULT_IGNORABLE_RE.sub("", host):
-                encoded, whatwg_host, _ = _encode_host(
-                    stripped, True, reject_empty_zone=reject_empty_zone
+                if "%" not in stripped:
+                    return *_encode_host(stripped, True)[:2], True
+                decoded = unquote_to_bytes(host).decode("utf-8", "replace")
+                if "%" in decoded:
+                    raise ValueError(
+                        f"Host {host!r} is not a valid host once percent-decoded"
+                    )
+                encoded, _, _ = _encode_host(
+                    stripped, validate_host, reject_empty_zone=reject_empty_zone
                 )
-                if "%" in stripped:
-                    whatwg_host = _whatwg_decoded_host(host)
-                return encoded, whatwg_host, True
+                return encoded, _whatwg_decoded_host(host), True
         raise ValueError(
             f"Host {host!r} cannot contain {invalid.group()!r} "
             f"(at position {invalid.start()})"

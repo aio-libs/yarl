@@ -66,7 +66,14 @@ def test_ipv6_rejected() -> None:
 
 
 @pytest.mark.parametrize(
-    "url", ["http://127.0.0.%\xad31/", "http://a%\xad41b/", "http://1.2.3.4%\xad31/"]
+    "url",
+    [
+        "http://127.0.0.%\xad31/",
+        "http://a%\xad41b/",
+        "http://1.2.3.4%\xad31/",
+        # A relative reference, which WHATWG rejects against any base.
+        "//a%\xad41b/p",
+    ],
 )
 def test_no_escape_made(url: str) -> None:
     # WHATWG percent-decodes before it drops the soft hyphen, so the "%"
@@ -77,6 +84,13 @@ def test_no_escape_made(url: str) -> None:
 
 def test_mixed_escape() -> None:
     assert str(URL("http://a%41\xadb/")) == "http://aab/"
+
+
+def test_build_authority_decoded_before_check() -> None:
+    # "<" combines with the decoded U+0338 into U+226E once the soft hyphen
+    # is dropped, as it does without the soft hyphen.
+    url = URL.build(scheme="http", authority="<\xad%CC%B8", path="/p")
+    assert str(url) == "http://xn--gdh/p"
 
 
 def test_forbidden_left_in_authority() -> None:
