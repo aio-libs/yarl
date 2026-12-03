@@ -1,0 +1,12 @@
+Dropped the code points that UTS #46 ignores, such as the soft hyphen
+U+00AD, the zero width space U+200B and the byte order mark U+FEFF, from
+the host of a special URL in the default WHATWG mode, as the WHATWG URL
+Standard does: ``https://a%C2%ADb/``, or the same host with a raw U+00AD,
+now becomes ``https://ab/``. Such a host used to be rejected, as it still
+is in RFC 3986 mode. Other default-ignorable code points, such as the zero
+width joiner and the bidi controls, are still rejected in both modes, as
+is a host with nothing left once they are dropped. The host is changed
+when parsing, in :meth:`~yarl.URL.build`, :meth:`~yarl.URL.with_host`,
+:meth:`~yarl.URL.with_scheme`, :meth:`~yarl.URL.join` and when changing
+the mode; the opaque host of another scheme keeps them percent-encoded
+-- by :user:`asvetlov`.

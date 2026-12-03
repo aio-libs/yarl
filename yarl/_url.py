@@ -438,12 +438,15 @@ def _rfc_host_error(host: str) -> str:
     """Explain why RFC 3986 mode rejected a host that WHATWG mode accepts.
 
     A domain can have '"', "`", "{" and "}", which an RFC 3986 reg-name
-    cannot, see _encode_host(). RFC 3987 converts an internationalized host
-    with IDNA, now IDNA2008 (RFC 5891), which disallows code points such as
-    emoji. WHATWG mode keeps the IDNA2003 fallback of _idna_encode(), as
+    cannot, see _encode_host(). WHATWG mode drops the code points that
+    UTS #46 ignores, like the soft hyphen, see _uts46_not_ignored(). RFC 3987
+    converts an internationalized host with IDNA, now IDNA2008 (RFC 5891),
+    which disallows code points such as emoji. WHATWG mode keeps the IDNA2003 fallback of _idna_encode(), as
     UTS #46 accepts them.
     """
-    if invalid := _WHATWG_ONLY_HOST_RE.search(host):
+    if (invalid := _WHATWG_ONLY_HOST_RE.search(host)) or (
+        invalid := _DEFAULT_IGNORABLE_RE.search(host)
+    ):
         return (
             f"Host {host!r} cannot contain {invalid.group()!r}"
             f" (at position {invalid.start()})"
@@ -3784,13 +3787,16 @@ def _whatwg_decoded_host(host: str) -> str | None:
     "%e2%98%83" is "xn--n3h" and "ho%00st" fails. The result goes on to
     the IPv4 parser like any other host. None means WHATWG fails, or gives
     a host that yarl rejects anyway, like one with a default-ignorable code
-    point.
+    point that UTS #46 does not ignore, see _uts46_not_ignored().
     """
     decoded = unquote_to_bytes(host).decode("utf-8", "replace")
+    if not decoded.isascii() and _DEFAULT_IGNORABLE_RE.search(decoded):
+        if _uts46_not_ignored(decoded) is not None:
+            return None
+        if not (decoded := _DEFAULT_IGNORABLE_RE.sub("", decoded)):
+            return None
     if decoded.isascii():
         decoded = decoded.lower()
-    elif _DEFAULT_IGNORABLE_RE.search(decoded):
-        return None
     else:
         try:
             decoded = _idna_encode(decoded)[0]
@@ -3799,6 +3805,26 @@ def _whatwg_decoded_host(host: str) -> str | None:
     if "%" in decoded or _NOT_WHATWG_DOMAIN_RE.search(decoded):
         return None
     return _whatwg_numeric_host(decoded)
+
+
+def _uts46_not_ignored(host: str) -> re.Match[str] | None:
+    """Find a default-ignorable code point that UTS #46 does not ignore.
+
+    UTS #46 maps the code points with the "ignored" status, like the soft
+    hyphen U+00AD or the zero width space U+200B, to nothing, and WHATWG
+    domain to ASCII drops them. Others, like the zero width joiner U+200D or
+    the bidi controls, are kept or disallowed. The status comes from the
+    UTS #46 table of the ``idna`` package. None means that every
+    default-ignorable code point of the host is ignored.
+    """
+    for match in _DEFAULT_IGNORABLE_RE.finditer(host):
+        try:
+            if idna.uts46_remap(match.group(), std3_rules=False) == "":
+                continue
+        except UnicodeError:
+            pass
+        return match
+    return None
 
 
 @lru_cache(_DEFAULT_ENCODE_SIZE)
@@ -3911,12 +3937,38 @@ def _encode_host(
         return host, host and _whatwg_numeric_host(host), not_rfc
 
     # IDNA/UTS-46 mapping silently deletes default-ignorable code points, which
-    # would turn e.g. ``e<ZWSP>vil.com`` into ``evil.com``, a different host
-    # than the string the caller supplied. Reject them on every path (this runs
-    # regardless of ``validate_host`` since the plain ``URL(str)`` constructor
-    # encodes with ``validate_host=False``) so the parsed host cannot diverge
-    # from the input, matching idna/httpx/urllib3.
+    # turns e.g. ``e<ZWSP>vil.com`` into ``evil.com``, a different host than
+    # the string the caller supplied. The WHATWG URL Standard does exactly
+    # that: domain to ASCII drops the code points UTS #46 ignores. They are
+    # dropped here and the flag tells RFC 3986 mode to reject the host, see
+    # _rfc_host_error(). Any other default-ignorable code point is rejected
+    # on every path (this runs regardless of ``validate_host`` since the
+    # plain ``URL(str)`` constructor encodes with ``validate_host=False``), as
+    # are the hosts with nothing left once they are dropped and the hosts
+    # with ":", an IPv6 address that WHATWG parses as written. The host left
+    # is checked for forbidden characters whatever ``validate_host`` says,
+    # as a non-ASCII host is below, unless it is percent-encoded: WHATWG
+    # checks it once decoded, see _whatwg_decoded_host(). WHATWG
+    # percent-decodes before domain to ASCII, so "%" followed by a dropped
+    # code point does not start an escape: such a host is rejected for any
+    # scheme, as WHATWG rejects the "%" left, and the WHATWG host is decoded
+    # from the host as written.
     if invalid := _DEFAULT_IGNORABLE_RE.search(host):
+        if ":" not in host:
+            if (not_ignored := _uts46_not_ignored(host)) is not None:
+                invalid = not_ignored
+            elif stripped := _DEFAULT_IGNORABLE_RE.sub("", host):
+                if "%" not in stripped:
+                    return *_encode_host(stripped, True)[:2], True
+                decoded = unquote_to_bytes(host).decode("utf-8", "replace")
+                if "%" in decoded:
+                    raise ValueError(
+                        f"Host {host!r} is not a valid host once percent-decoded"
+                    )
+                encoded, _, _ = _encode_host(
+                    stripped, validate_host, reject_empty_zone=reject_empty_zone
+                )
+                return encoded, _whatwg_decoded_host(host), True
         raise ValueError(
             f"Host {host!r} cannot contain {invalid.group()!r} "
             f"(at position {invalid.start()})"
