@@ -118,11 +118,6 @@ VALID = [
     pytest.param("http://example.com/!$&'()*+,;=:@", id="3.3-pchar-sub-delims"),
     pytest.param("http://example.com/?a/b?c", id="3.4-query-slash-question"),
     pytest.param("http://example.com/#a/b?c", id="3.5-fragment-slash-question"),
-    pytest.param(
-        "http://%C3%A9.example/",
-        id="3.2.2-reg-name-pct",
-        marks=diverges("host lowercasing also lowercases percent-encodings"),
-    ),
     pytest.param("./a:b", id="4.2-colon-behind-dot-segment"),
     pytest.param("//example.com/p", id="4.2-network-path"),
     pytest.param("?q", id="4.2-query-only"),
@@ -184,6 +179,14 @@ def test_userinfo_sub_delims_round_trip_rfc_mode() -> None:
 # brackets; without them it would be a reg-name.
 def test_ipvfuture_round_trips_rfc_mode() -> None:
     assert str(URL("http://[v1.fe]/", mode="rfc")) == "http://[v1.fe]/"
+
+
+# Section 3.2.2: a percent-encoded reg-name keeps its escapes in RFC 3986
+# mode; WHATWG mode percent-decodes the host of a special URL to Punycode.
+def test_reg_name_pct_round_trips_rfc_mode() -> None:
+    url = "http://%C3%A9.example/"
+    assert str(URL(url, mode="rfc")) == url
+    assert str(URL(url)) == "http://xn--9ca.example/"
 
 
 # Strings that do not match URI-reference in Appendix A.
@@ -353,15 +356,18 @@ def test_host_normalization(url: str, host: str) -> None:
             "example.com",
             marks=diverges("percent-encoded unreserved octets in host kept"),
         ),
-        pytest.param(
-            "http://EX%2Fmple.com/",
-            "ex%2Fmple.com",
-            marks=diverges("host lowercasing also lowercases percent-encodings"),
-        ),
+        pytest.param("http://EX%2Fmple.com/", "ex%2Fmple.com"),
+        pytest.param("http://EX%2fmple.com/", "ex%2Fmple.com"),
+        pytest.param("http://127.0.0.1%2fAB1/", "127.0.0.1%2Fab1"),
+        pytest.param("http://127.0.0.1%2F1/", "127.0.0.1%2F1"),
     ],
 )
 def test_host_normalization_rfc_mode(url: str, host: str) -> None:
     assert URL(url, mode="rfc").raw_host == host
+
+
+def test_host_percent_encoding_non_ascii_relative() -> None:
+    assert URL("//café.%2f/").raw_host == "xn--caf-dma.%2F"
 
 
 # Section 3.2.3: the port may be empty and may carry leading zeros.
