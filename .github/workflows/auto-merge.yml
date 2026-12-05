@@ -1,17 +1,19 @@
 ---
 
 name: Dependabot auto-merge
-on: pull_request_target
+on: pull_request
 
 permissions:
-  pull-requests: write
   contents: write
+  pull-requests: write
 
 jobs:
   dependabot:
     runs-on: ubuntu-latest
     timeout-minutes: 1
-    if: ${{ github.actor == 'dependabot[bot]' }}
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]'
+      && github.repository == 'aio-libs/yarl'
     steps:
     - name: Dependabot metadata
       id: metadata
@@ -22,6 +24,6 @@ jobs:
       run: gh pr merge --auto --squash "$PR_URL"
       env:
         PR_URL: ${{github.event.pull_request.html_url}}
-        GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
+        GH_TOKEN: ${{secrets.GITHUB_TOKEN}}
 
 ...
