@@ -1,0 +1,4 @@
+Switched the ``Dependabot auto-merge`` workflow from the
+``pull_request_target`` event, which GitHub now blocks by default
+in public repositories, to the ``pull_request`` event
+-- by :user:`Dreamsorcerer`.
