@@ -3363,20 +3363,25 @@ _WHATWG_FRAGMENT_CHARS_RE = re.compile(f"[{re.escape(WHATWG_FRAGMENT_CHARS)}]")
 # different URL, as "/%" and "/%25" are different paths.
 _INVALID_PCT = "%(?![0-9A-Fa-f]{2})"
 _INVALID_PCT_RE = re.compile(_INVALID_PCT)
+# The escape of a hex digit right after such a "%", with at most one hex digit
+# between them, stays encoded with it, as the parser keeps it, see
+# _completes_kept_pct(): decoding "%31" in "%2%31" would give the escape "%21",
+# which was not in the URL.
+_KEPT_INVALID_PCT = f"%[0-9A-Fa-f]?%(?:3[0-9]|[46][1-6])|{_INVALID_PCT}"
 # The path also keeps the escapes of the RFC 3986 reserved characters that
 # it allows as written ("/", ":", "@" and the sub-delims): decoding one
 # gives a different URL, as "a%2Fb" is a single segment and "a/b" two.
 _HUMAN_PATH_PCT_RE = re.compile(
-    f"(%(?:2[146-9A-CF]|3[AB]|3D|40|5[B-D]|7C)|{_INVALID_PCT})", re.IGNORECASE
+    f"(%(?:2[146-9A-CF]|3[AB]|3D|40|5[B-D]|7C)|{_KEPT_INVALID_PCT})", re.IGNORECASE
 )
 _WHATWG_QUERY_PCT_RE = re.compile("(%(?:5[B-E]|60|7[B-D]))", re.IGNORECASE)
 # The escapes that human_repr() keeps in the query: those above, "%3B" and
 # "%3D", whose decoded ";" and "=" would read as written ones.
 _HUMAN_QUERY_PCT_RE = re.compile(
-    f"(%(?:3[BD]|5[B-E]|60|7[B-D])|{_INVALID_PCT})", re.IGNORECASE
+    f"(%(?:3[BD]|5[B-E]|60|7[B-D])|{_KEPT_INVALID_PCT})", re.IGNORECASE
 )
 _HUMAN_FRAGMENT_PCT_RE = re.compile(
-    f"(%(?:23|5[B-E]|7[B-D])|{_INVALID_PCT})", re.IGNORECASE
+    f"(%(?:23|5[B-E]|7[B-D])|{_KEPT_INVALID_PCT})", re.IGNORECASE
 )
 # An opaque path keeps more, see WHATWG_OPAQUE_PATH_CHARS; only an opaque
 # path can have the characters _WHATWG_OPAQUE_ONLY_RE matches as written.
@@ -3385,7 +3390,8 @@ _WHATWG_OPAQUE_ONLY_RE = re.compile('[ "<>^`{}]')
 # The escapes that human_repr() keeps in an opaque path: those above and
 # the reserved ones that _HUMAN_PATH_PCT_RE keeps.
 _HUMAN_OPAQUE_PATH_PCT_RE = re.compile(
-    f"(%(?:2[0-246-9A-CF]|3[A-E]|40|5[B-E]|60|7[B-D])|{_INVALID_PCT})", re.IGNORECASE
+    f"(%(?:2[0-246-9A-CF]|3[A-E]|40|5[B-E]|60|7[B-D])|{_KEPT_INVALID_PCT})",
+    re.IGNORECASE,
 )
 
 

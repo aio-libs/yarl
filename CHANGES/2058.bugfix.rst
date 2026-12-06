@@ -4,5 +4,7 @@ same URL: ``http://h/foo%`` and ``http://h/test?%GH`` were written as
 ``http://h/foo%25`` and ``http://h/test?%25GH``, whose path and query hold
 the escape of a percent sign instead. The parser keeps such a ``%`` as
 written in the default WHATWG mode, so writing it as ``%25`` gave a
-different URL. The escape ``%25`` itself is still kept encoded
+different URL. The escape ``%25`` itself is still kept encoded, and so is an
+escape right after such a ``%`` when decoding it would complete a new escape:
+``http://h/%2%31`` is written as it is, not as ``http://h/%21``
 -- by :user:`ramykamil`.

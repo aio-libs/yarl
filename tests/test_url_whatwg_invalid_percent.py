@@ -154,6 +154,22 @@ def test_encoded_unchanged() -> None:
         ("http://h/?a=%&b=%25", "http://h/?a=%&b=%25"),
         # "%25" is the escape of "%", a different URL, and stays encoded.
         ("http://h/%25", "http://h/%25"),
+        # The escape of a hex digit after a kept "%" stays encoded with it:
+        # decoding "%31" in "%2%31" would make the new escape "%21".
+        ("http://h/%2%31", "http://h/%2%31"),
+        ("http://h/files/%2%46", "http://h/files/%2%46"),
+        ("http://h/?q=%2%31", "http://h/?q=%2%31"),
+        ("http://h/#%2%31", "http://h/#%2%31"),
+        ("wow:%2%31", "wow:%2%31"),
+        ("http://h/%4%31", "http://h/%4%31"),
+        ("http://h/%%31%31", "http://h/%%311"),
+        ("http://h/%%34%31", "http://h/%%341"),
+        ("http://h/%%%31", "http://h/%%%31"),
+        ("http://h/%2%2%31", "http://h/%2%2%31"),
+        # An escape that does not decode to a hex digit is still decoded.
+        ("http://h/%2%7A", "http://h/%2z"),
+        ("http://h/%7A%31", "http://h/z1"),
+        ("http://h/%41%31", "http://h/A1"),
     ],
 )
 def test_human_repr_keeps_invalid_percent(url: str, human: str) -> None:
