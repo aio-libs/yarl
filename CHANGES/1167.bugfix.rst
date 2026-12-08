@@ -1,0 +1,4 @@
+Removed dot segments from the absolute path of a URL with a scheme and no
+authority in WHATWG mode, so ``web+demo:/path/..//not-a-host/`` and
+``web+demo:/.//not-a-host/`` now serialize and compare the same
+-- by :user:`Valexander7`.
