@@ -1,8 +1,7 @@
 import re
-import sys
 import warnings
-from collections.abc import Mapping, Sequence
-from enum import Enum
+from collections.abc import Callable, Mapping, Sequence
+from enum import Enum, StrEnum
 from functools import _CacheInfo, lru_cache
 from importlib.util import find_spec
 from ipaddress import ip_address
@@ -11,9 +10,9 @@ from typing import (
     Any,
     Literal,
     NoReturn,
+    Self,
     TypedDict,
     TypeVar,
-    Union,
     cast,
     overload,
 )
@@ -39,6 +38,7 @@ from ._parse import (
     WHATWG_C0_CONTROL_OR_SPACE,
     ZONE_ID_RE,
     SplitURLType,
+    _check_netloc,
     check_zone_id,
     has_dot_prefix,
     make_netloc,
@@ -66,6 +66,7 @@ from ._query import (
     get_str_query,
     get_str_query_from_iterable,
     get_str_query_from_sequence_iterable,
+    get_str_query_whatwg,
 )
 from ._quoters import (
     FRAGMENT_QUOTER,
@@ -74,11 +75,24 @@ from ._quoters import (
     PATH_REQUOTER,
     PATH_SAFE_UNQUOTER,
     QS_UNQUOTER,
+    QUERY_PART_QUOTER,
     QUERY_QUOTER,
     QUERY_REQUOTER,
     QUOTER,
     REQUOTER,
     UNQUOTER,
+    UNQUOTER_PLUS,
+    WHATWG_FRAGMENT_CHARS,
+    WHATWG_FRAGMENT_QUOTER,
+    WHATWG_FRAGMENT_REQUOTER,
+    WHATWG_OPAQUE_PATH_CHARS,
+    WHATWG_OPAQUE_PATH_REQUOTER,
+    WHATWG_PATH_CHARS,
+    WHATWG_PATH_REQUOTER,
+    WHATWG_QUERY_CHARS,
+    WHATWG_QUERY_PART_QUOTER,
+    WHATWG_QUERY_QUOTER,
+    WHATWG_QUERY_REQUOTER,
     ZONE_ID_UNQUOTER,
     human_quote,
 )
@@ -115,6 +129,11 @@ NOT_REG_NAME = re.compile(
     """,
     re.VERBOSE,
 )
+# The characters that a WHATWG domain can have and an RFC 3986 reg-name
+# cannot: WHATWG only rejects the forbidden domain code points.
+_WHATWG_ONLY_HOST_RE = re.compile(r'["`{}]')
+# NOT_REG_NAME with those characters allowed.
+_NOT_WHATWG_DOMAIN_RE = re.compile(r"[^a-z0-9\-._~!$&'()*+,;=%\"`{}]|%(?![0-9a-f]{2})")
 
 # Invisible default-ignorable / format code points that must not appear in a
 # host (soft hyphen, zero-width space, word joiner, bidi controls, variation
@@ -176,17 +195,6 @@ def _quote_match(match: re.Match[str]) -> str:
 
 _T = TypeVar("_T")
 
-if sys.version_info >= (3, 11):
-    from enum import StrEnum
-    from typing import Self
-else:
-    Self = Any
-
-    class StrEnum(str, Enum):
-        """Backport of :class:`enum.StrEnum` for Python 3.10."""
-
-        __str__ = str.__str__
-
 
 class UndefinedType(Enum):
     """Singleton type for use with not set sentinel values."""
@@ -236,6 +244,7 @@ class CacheInfo(TypedDict):
 
 class _InternalURLCache(TypedDict, total=False):
     _val: SplitURLType
+    _order_key: tuple[str, str, str, str, str, int]
     _join_path: str
     _origin: "URL"
     absolute: bool
@@ -332,6 +341,32 @@ def _check_whatwg_file_authority(authority: str) -> None:
         )
 
 
+# The characters the userinfo percent-encode set of the WHATWG URL Standard
+# leaves alone: the unreserved characters, the sub-delims other than ";" and
+# "=", and "%", which is kept as written, also when it starts no
+# percent-encoded octet.
+_WHATWG_USERINFO_UNSAFE_RE = re.compile(r"[^A-Za-z0-9\-._~!$&'()*+,%]+")
+
+
+def _quote_userinfo_match(match: "re.Match[str]") -> str:
+    return quote(match.group(), safe="", errors="ignore")
+
+
+def _whatwg_requote_userinfo(value: str) -> str:
+    """Encode a parsed username or password as WHATWG mode does.
+
+    The WHATWG URL Standard splits the userinfo at the last "@" and
+    percent-encodes the username and the password with the userinfo
+    percent-encode set, so "http://a b;@c@h" has the username "a%20b%3B%40c".
+    A "%" is kept as written, "http://a%b@h" stays as it is. RFC 3986 mode
+    accepts only a valid userinfo, which it requotes. See quote_userinfo()
+    in _parse.py for a value that is not encoded.
+    """
+    if value.isascii() and value.isalnum():
+        return value
+    return _WHATWG_USERINFO_UNSAFE_RE.sub(_quote_userinfo_match, value)
+
+
 def _empty_path(scheme: str, mode: Mode) -> str:
     """Return the path of a URL whose path became empty.
 
@@ -399,13 +434,23 @@ def _is_pipe_drive_authority(join_path: str) -> bool:
     )
 
 
-def _idna2003_host_error(host: str) -> str:
-    """Explain why RFC 3986 mode rejected a non-ASCII host.
+def _rfc_host_error(host: str) -> str:
+    """Explain why RFC 3986 mode rejected a host that WHATWG mode accepts.
 
-    RFC 3987 converts an internationalized host with IDNA, now IDNA2008
-    (RFC 5891), which disallows code points such as emoji. WHATWG mode keeps
-    the IDNA2003 fallback of _idna_encode(), as UTS #46 accepts them.
+    A domain can have '"', "`", "{" and "}", which an RFC 3986 reg-name
+    cannot, see _encode_host(). WHATWG mode drops the code points that
+    UTS #46 ignores, like the soft hyphen, see _uts46_not_ignored(). RFC 3987
+    converts an internationalized host with IDNA, now IDNA2008 (RFC 5891),
+    which disallows code points such as emoji. WHATWG mode keeps the IDNA2003 fallback of _idna_encode(), as
+    UTS #46 accepts them.
     """
+    if (invalid := _WHATWG_ONLY_HOST_RE.search(host)) or (
+        invalid := _DEFAULT_IGNORABLE_RE.search(host)
+    ):
+        return (
+            f"Host {host!r} cannot contain {invalid.group()!r}"
+            f" (at position {invalid.start()})"
+        )
     return f"Host {host!r} is not a valid IDNA2008 name"
 
 
@@ -545,7 +590,7 @@ def _special_authority_url(
         url = _pre_encoded_url(url_str, _WHATWG)
     else:
         url = _encode_url(url_str, _WHATWG)
-        path = PATH_REQUOTER(path)
+        path = WHATWG_PATH_REQUOTER(path)
     if not empty & EMPTY_AUTHORITY:
         url._cache["_join_path"] = path
     return url
@@ -562,13 +607,46 @@ def _is_special_authority_path(scheme: str, path: str, mode: Mode) -> bool:
     return mode is _WHATWG and scheme in SCHEME_REQUIRES_HOST and path.lstrip("/") != ""
 
 
+def _is_opaque_path(scheme: str, netloc: str, path: str, empty: int) -> bool:
+    """Tell if the path of a WHATWG mode URL is an opaque path.
+
+    The WHATWG URL Standard gives a URL whose scheme is not special, which has
+    no authority and whose path does not start with "/", such as "sc:a b" or
+    "mailto:a@b", an opaque path, which keeps more characters as written, see
+    WHATWG_OPAQUE_PATH_CHARS.
+    """
+    return bool(
+        scheme
+        and not netloc
+        and path[:1] != "/"
+        and scheme not in SPECIAL_SCHEMES
+        and not empty & EMPTY_AUTHORITY
+    )
+
+
+def _derived_opaque_path(path: str) -> str:
+    """Return path, made from an opaque path, as WHATWG mode stores it.
+
+    Parsing, parent, with_suffix() and join() can turn an opaque path into
+    one that starts with "/", which is not opaque and must not have the
+    characters only an opaque path keeps as written, or into one that ends
+    with a space, which "?", "#" or the end of the URL string would make
+    "%20" or drop when it is parsed again.
+    """
+    if path[:1] == "/":
+        return _WHATWG_OPAQUE_ONLY_RE.sub(_pct_encode_match, path)
+    if path[-1:] == " ":
+        return f"{path[:-1]}%20"
+    return path
+
+
 def _backslashes(url_str: str) -> tuple[str, bool]:
     """Handle "\\" in a URL string before it is parsed in WHATWG mode.
 
     RFC 3986 has no "\\" in its grammar, so RFC 3986 mode rejects it (see
     _check_rfc_url()). The WHATWG URL Standard reads it as "/" in the
     authority and the path of a special URL, and so does WHATWG mode; other
-    schemes keep it, percent-encoded, as do the query and the fragment.
+    schemes keep it as written, as do the query and the fragment.
 
     Return the string with "\\" read as "/" and whether it is a relative
     reference, whose "\\" is read as "/" only when it is joined with a
@@ -631,7 +709,9 @@ def _encode_url(url_str: str, mode: Mode, backslashes: bool = True) -> "URL":
     ):
         # A drive letter means something else when the reference is joined
         # with a file URL, see join(); it is kept for that.
-        cache["_join_path"] = f"//{netloc}{path}" if netloc else path
+        cache["_join_path"] = (
+            f"//{netloc}{path}" if netloc or empty & EMPTY_AUTHORITY else path
+        )
         if netloc[1:] == "|":
             # Not a host, so the file URL is the only meaning it has.
             path = _whatwg_file_drive(netloc, path)
@@ -644,6 +724,18 @@ def _encode_url(url_str: str, mode: Mode, backslashes: bool = True) -> "URL":
             # are invalid. "http:" and "http:?q" have no authority, they are
             # references to a base.
             _check_missing_host(scheme, mode)
+        elif (
+            empty & EMPTY_AUTHORITY
+            and not scheme
+            and mode is _WHATWG
+            and ("%" in path or "[" in path)
+            and "_join_path" not in cache
+        ):
+            # Against an http base join() reads the path of "///h/p" as an
+            # authority, where "%38" and "[" must stay as written; the path
+            # quoter would decode the first and encode the second. "//" keeps
+            # the empty authority for a file base.
+            cache["_join_path"] = f"//{path}"
         host = ""
     else:
         if ":" in netloc or "@" in netloc or "[" in netloc:
@@ -668,18 +760,25 @@ def _encode_url(url_str: str, mode: Mode, backslashes: bool = True) -> "URL":
         # the host, producing a ``str(url)`` that yarl cannot re-parse
         # (#1829). Validate like the builder APIs do, but keep accepting an
         # empty IPv6 zone identifier, which parsing has always allowed (#998).
-        encoded, whatwg_host, idna2003 = _encode_host(
-            host, validate_host=True, reject_empty_zone=False
-        )
-        if idna2003 and mode is not _WHATWG:
-            raise ValueError(_idna2003_host_error(host))
-        host = encoded
         if (
-            whatwg_host is not host
+            scheme not in SPECIAL_SCHEMES
             and mode is _WHATWG
-            and (scheme in SPECIAL_SCHEMES or host[0] == "[")
+            and _is_opaque_host(scheme, host)
         ):
-            host = _whatwg_special_host(host, whatwg_host)
+            host = _encode_opaque_host(host)
+        else:
+            encoded, whatwg_host, not_rfc = _encode_host(
+                host, validate_host=True, reject_empty_zone=False
+            )
+            if not_rfc and mode is not _WHATWG:
+                raise ValueError(_rfc_host_error(host))
+            host = encoded
+            if (
+                whatwg_host is not host
+                and mode is _WHATWG
+                and (scheme in SPECIAL_SCHEMES or host[0] == "[")
+            ):
+                host = _whatwg_special_host(host, whatwg_host)
         if mode is _WHATWG and scheme == "file":
             _check_whatwg_file_authority(netloc)
             if host == "localhost":
@@ -701,30 +800,44 @@ def _encode_url(url_str: str, mode: Mode, backslashes: bool = True) -> "URL":
             cache["raw_user"] = None
             cache["raw_password"] = None
         else:
-            if not password and mode is _WHATWG:
+            if mode is _WHATWG:
                 # WHATWG writes ":" only before a password that is not
                 # empty: "http://a:@h" is "http://a@h", "http://:@h" is
                 # "http://h". RFC 3986 keeps the empty userinfo and an
                 # empty username is "", see split_netloc_rfc().
-                password = None
-            raw_user = REQUOTER(username) if username else username
-            raw_password = REQUOTER(password) if password else password
+                raw_user = _whatwg_requote_userinfo(username) if username else None
+                raw_password = _whatwg_requote_userinfo(password) if password else None
+            else:
+                raw_user = REQUOTER(username) if username else username
+                raw_password = REQUOTER(password) if password else password
             netloc = make_netloc(raw_user, raw_password, host, port)
             cache["raw_user"] = raw_user
             cache["raw_password"] = raw_password
 
     if path:
-        path = PATH_REQUOTER(path)
-        if "." in path and (netloc or (mode is _WHATWG and scheme == "file")):
+        # WHATWG mode keeps a "%" that does not start a "%XX" escape, RFC
+        # mode encodes it as "%25"
+        if mode is not _WHATWG:
+            path = PATH_REQUOTER(path)
+        elif _is_opaque_path(scheme, netloc, path, empty):
+            # The URL string has no trailing spaces, so a space at the end
+            # of the path comes before "?" or "#", and WHATWG writes it as
+            # "%20": "sc:a  ?q" is "sc:a %20?q". It stays so when the query
+            # or the fragment is removed. The quoter drops a lone surrogate,
+            # which can leave a path that starts with "/" and is not opaque.
+            path = _derived_opaque_path(WHATWG_OPAQUE_PATH_REQUOTER(path))
+        else:
+            path = WHATWG_PATH_REQUOTER(path)
+        if mode is _WHATWG and scheme == "file" and not netloc and path[:1] != "/":
             # A file URL always has an authority in WHATWG mode, also an
-            # empty one, and its path is absolute: "file:///a/../b" and
-            # "file:a/../b" are "file:///b".
-            if not netloc and path[0] != "/":
-                # As a reference the path is relative to the path of a file
-                # base, so join() takes the path as it is written.
-                cache["_join_path"] = path
-                path = f"/{path}"
-                empty |= EMPTY_AUTHORITY
+            # empty one, and its path is absolute: "file:a" is "file:///a".
+            # As a reference the path is relative to the path of a file
+            # base, so join() takes the path as it is written.
+            cache["_join_path"] = path
+            path = f"/{path}"
+            empty |= EMPTY_AUTHORITY
+        if "." in path and (netloc or (mode is _WHATWG and scheme == "file")):
+            # "file:///a/../b" and "file:a/../b" are "file:///b".
             path = _normalize_path(path, scheme, mode)
         elif not scheme and not netloc:
             path = _encode_relative_scheme_colon(path)
@@ -738,9 +851,11 @@ def _encode_url(url_str: str, mode: Mode, backslashes: bool = True) -> "URL":
             # with "//" when there is no authority.
             path = path[2:]
     if query:
-        query = QUERY_REQUOTER(query)
+        query = (WHATWG_QUERY_REQUOTER if mode is _WHATWG else QUERY_REQUOTER)(query)
     if fragment:
-        fragment = FRAGMENT_REQUOTER(fragment)
+        fragment = (WHATWG_FRAGMENT_REQUOTER if mode is _WHATWG else FRAGMENT_REQUOTER)(
+            fragment
+        )
 
     if not path and scheme == "file" and mode is _WHATWG:
         # A file URL has a path in WHATWG mode, "/" at least: "file:" and
@@ -999,7 +1114,7 @@ class URL:
 
     def __new__(
         cls,
-        val: Union[str, SplitResult, "URL", UndefinedType] = UNDEFINED,
+        val: "str | SplitResult | URL | UndefinedType" = UNDEFINED,
         *,
         encoded: bool = False,
         strict: bool | None = None,
@@ -1064,13 +1179,13 @@ class URL:
         """Creates and returns a new URL"""
         mode = _WHATWG if mode is None else _to_mode(mode)  # type: ignore[redundant-expr]
 
-        if authority and (user or password or host or port):
+        if authority and (user or password or host or port is not None):
             raise ValueError(
                 'Can\'t mix "authority" with "user", "password", "host" or "port".'
             )
         if port is not None and not isinstance(port, int):
             raise TypeError(f"The port is required to be int, got {type(port)!r}.")
-        if port and not host:
+        if port is not None and not host:
             raise ValueError('Can\'t build URL with "port" but without "host".')
         if query and query_string:
             raise ValueError('Only one of "query" or "query_string" should be passed')
@@ -1088,7 +1203,11 @@ class URL:
             )
 
         if query:
-            query_string = get_str_query(query) or ""
+            # WHATWG mode keeps "\\" in the query and the fragment, as the
+            # parser does.
+            query_string = (get_str_query_whatwg if mode is _WHATWG else get_str_query)(
+                query
+            ) or ""
 
         if encoded:
             return build_pre_encoded_url(
@@ -1125,14 +1244,21 @@ class URL:
                 user, password, _host, port = split_netloc_rfc(authority)
             if not _host:
                 _check_missing_host(scheme, mode)
-            if _host:
+            if (
+                _host
+                and scheme not in SPECIAL_SCHEMES
+                and mode is _WHATWG
+                and _is_opaque_host(scheme, _host)
+            ):
+                _host = _encode_opaque_host(_host)
+            elif _host:
                 if "%" in _host and ":" in _host and _host[0] != "[":
                     check_zone_id(_host)
-                encoded_host, whatwg_host, idna2003 = _encode_host(
+                encoded_host, whatwg_host, not_rfc = _encode_host(
                     _host, validate_host=False
                 )
-                if idna2003 and mode is not _WHATWG:
-                    raise ValueError(_idna2003_host_error(_host))
+                if not_rfc and mode is not _WHATWG:
+                    raise ValueError(_rfc_host_error(_host))
                 _host = encoded_host
                 if (
                     whatwg_host is not _host
@@ -1145,10 +1271,17 @@ class URL:
                 if port is None and user is None:
                     # As the parser does, see _encode_url().
                     self._empty = EMPTY_AUTHORITY
+        elif (
+            host
+            and scheme not in SPECIAL_SCHEMES
+            and mode is _WHATWG
+            and _is_opaque_host(scheme, host)
+        ):
+            _host = _encode_opaque_host(host)
         elif host:
-            _host, whatwg_host, idna2003 = _encode_host(host, validate_host=True)
-            if idna2003 and mode is not _WHATWG:
-                raise ValueError(_idna2003_host_error(host))
+            _host, whatwg_host, not_rfc = _encode_host(host, validate_host=True)
+            if not_rfc and mode is not _WHATWG:
+                raise ValueError(_rfc_host_error(host))
             if (
                 whatwg_host is not _host
                 and mode is _WHATWG
@@ -1170,9 +1303,12 @@ class URL:
                 if not user and mode is _WHATWG:
                     # An empty user is None, see make_netloc().
                     user = None
-                self._netloc = make_netloc(user, password, _host, port, True)
+                self._netloc = make_netloc(
+                    user, password, _host, port, True, mode is _WHATWG
+                )
 
         path = PATH_QUOTER(path) if path else path
+        self._cache = {}
         if path and (self._netloc or self._empty):
             if "." in path:
                 path = _normalize_path(path, scheme, mode)
@@ -1185,19 +1321,31 @@ class URL:
         elif path and scheme and mode is not _WHATWG and "." in path:
             # Without an authority, as the parser does in RFC 3986 mode.
             path = remove_dot_segments(path)
-        elif path and scheme == "file" and "." in path:
+        elif path and scheme == "file" and mode is _WHATWG:
             # A file URL has an authority in WHATWG mode, also an empty one,
-            # and its path is absolute.
-            path = normalize_file_path(path if path[0] == "/" else f"/{path}")
+            # and its path is absolute. As a reference the path is relative
+            # to the path of a file base, as for the parser, see
+            # _encode_url().
+            if path[0] != "/":
+                self._cache["_join_path"] = path
+                path = f"/{path}"
+                self._empty = EMPTY_AUTHORITY
+            if "." in path:
+                path = normalize_file_path(path)
 
         if path and not self._scheme and not self._netloc and ":" in path:
             path = _encode_relative_colon(path, mode)
         self._path = path
         if not query and query_string:
-            query_string = QUERY_QUOTER(query_string)
+            query_string = (WHATWG_QUERY_QUOTER if mode is _WHATWG else QUERY_QUOTER)(
+                query_string
+            )
         self._query = query_string
-        self._fragment = FRAGMENT_QUOTER(fragment) if fragment else fragment
-        self._cache = {}
+        if fragment:
+            fragment = (WHATWG_FRAGMENT_QUOTER if mode is _WHATWG else FRAGMENT_QUOTER)(
+                fragment
+            )
+        self._fragment = fragment
         self._mode = mode
         if scheme == "file" and mode is _WHATWG:
             if self._netloc:
@@ -1224,7 +1372,20 @@ class URL:
             # Rare: empty components, or no authority, which a special
             # scheme in WHATWG mode still prints as "//".
             return self._str_with_empty()
-        if not self._path and (self._query or self._fragment):
+        if (
+            not self._path
+            and (self._query or self._fragment)
+            and (
+                self._scheme in SPECIAL_SCHEMES
+                or not self._scheme
+                or self._scheme.lower() in SPECIAL_SCHEMES
+            )
+        ):
+            # A special scheme has the path "/" at least, so "http://h?q" is
+            # "http://h/?q". A non-special URL keeps its empty path, as
+            # RFC 3986 and WHATWG write it: "sc://h?q". A relative reference
+            # has no scheme to tell, and keeps the "/". URL.build() keeps
+            # the scheme as given, hence lower().
             path = "/"
         else:
             path = self._path
@@ -1241,7 +1402,16 @@ class URL:
 
     def _str_with_empty(self) -> str:
         """Render a URL with empty components or without an authority."""
-        if not self._path and self._netloc:
+        if (
+            not self._path
+            and self._netloc
+            and (
+                self._scheme in SPECIAL_SCHEMES
+                or not self._scheme
+                or self._scheme.lower() in SPECIAL_SCHEMES
+            )
+        ):
+            # As in __str__(), "sc://h?" keeps its empty path.
             path = "/"
         else:
             path = self._path
@@ -1262,9 +1432,12 @@ class URL:
         )
 
     def __repr__(self) -> str:
+        # A string literal, so that eval(repr(url)) == url also for "'"
+        # and for "\\", which WHATWG mode keeps outside a special path.
+        val = repr(str(self))
         if self._mode is Mode.WHATWG:
-            return f"{self.__class__.__name__}('{str(self)}')"
-        return f"{self.__class__.__name__}('{str(self)}', mode='{self._mode}')"
+            return f"{self.__class__.__name__}({val})"
+        return f"{self.__class__.__name__}({val}, mode='{self._mode}')"
 
     def __bytes__(self) -> bytes:
         return str(self).encode("ascii")
@@ -1312,22 +1485,22 @@ class URL:
     def __le__(self, other: object) -> bool:
         if type(other) is not URL:
             return NotImplemented
-        return (self._val, self._cmp_empty) <= (other._val, other._cmp_empty)
+        return self._order_key <= other._order_key
 
     def __lt__(self, other: object) -> bool:
         if type(other) is not URL:
             return NotImplemented
-        return (self._val, self._cmp_empty) < (other._val, other._cmp_empty)
+        return self._order_key < other._order_key
 
     def __ge__(self, other: object) -> bool:
         if type(other) is not URL:
             return NotImplemented
-        return (self._val, self._cmp_empty) >= (other._val, other._cmp_empty)
+        return self._order_key >= other._order_key
 
     def __gt__(self, other: object) -> bool:
         if type(other) is not URL:
             return NotImplemented
-        return (self._val, self._cmp_empty) > (other._val, other._cmp_empty)
+        return self._order_key > other._order_key
 
     def __truediv__(self, name: str) -> "URL":
         if not isinstance(name, str):
@@ -1413,7 +1586,7 @@ class URL:
         Return True for absolute ones (having scheme or starting
         with //), False otherwise.
 
-        Is is preferred to call the .absolute property instead
+        It is preferred to call the .absolute property instead
         as it is cached.
         """
         return self.absolute
@@ -1471,6 +1644,22 @@ class URL:
     @cached_property
     def _val(self) -> SplitURLType:
         return (self._scheme, self._netloc, self._path, self._query, self._fragment)
+
+    @cached_property
+    def _order_key(self) -> tuple[str, str, str, str, str, int]:
+        """The value the ordering compares, which follows __eq__.
+
+        An empty path is "/" when there is an authority, as in __eq__ and
+        __hash__, so that equal URLs are never ordered apart.
+        """
+        return (
+            self._scheme,
+            self._netloc,
+            self.raw_path,
+            self._query,
+            self._fragment,
+            self._cmp_empty,
+        )
 
     @cached_property
     def _origin(self) -> "URL":
@@ -1620,9 +1809,18 @@ class URL:
         identifier is percent-decoded; the encoded form is still
         available via :attr:`raw_host` and :attr:`host_subcomponent`.
 
+        The opaque host of a non-special URL in WHATWG mode has its
+        non-ASCII characters percent-decoded, the rest stays as it is.
+
         """
         if (raw := self.raw_host) is None:
             return None
+        if (
+            self._scheme not in SPECIAL_SCHEMES
+            and self._mode is _WHATWG
+            and _is_opaque_host(self._scheme, raw)
+        ):
+            return _decode_opaque_host(raw)
         if raw and (raw[-1].isdigit() or raw[-1] == "]") or ":" in raw:
             # IP addresses are never IDNA encoded. The RFC 6874 zone
             # separator "%25" of an IPv6 address decodes to "%"; the zone
@@ -1869,6 +2067,11 @@ class URL:
         if not (path := "/".join(parts[:-1])) and self._scheme == "file":
             # A file URL has a path in WHATWG mode, "/" at least.
             path = _empty_path(self._scheme, self._mode)
+        elif self._mode is _WHATWG and _is_opaque_path(
+            self._scheme, self._netloc, path, authority_empty
+        ):
+            # "sc:a /b" has the parent "sc:a %20".
+            path = _derived_opaque_path(path)
         return from_parts(
             self._scheme,
             self._netloc,
@@ -2016,6 +2219,21 @@ class URL:
             # only for a file URL is "localhost" dropped, and the path of a
             # file URL is not empty.
             return _moved_url(self, lower_scheme, self._mode)
+        if (
+            not lower_scheme
+            and self._mode is _WHATWG
+            and _is_opaque_path(self._scheme, netloc, self._path, self._empty)
+        ):
+            # A relative reference has no opaque path, see _is_opaque_path().
+            return from_parts(
+                "",
+                netloc,
+                _WHATWG_OPAQUE_ONLY_RE.sub(_pct_encode_match, self._path),
+                self._query,
+                self._fragment,
+                self._mode,
+                self._empty,
+            )
         return from_parts(
             lower_scheme,
             netloc,
@@ -2039,6 +2257,9 @@ class URL:
             if not isinstance(user, str):
                 raise TypeError("Invalid user type")
             user = QUOTER(user)
+            if (";" in user or "=" in user) and self._mode is _WHATWG:
+                # Inlined quote_userinfo(), with_user() is a benchmarked path.
+                user = user.replace(";", "%3B").replace("=", "%3D")
             password = self.raw_password
         elif user is None:
             password = None
@@ -2080,6 +2301,9 @@ class URL:
         elif isinstance(password, str):
             if password:
                 password = QUOTER(password)
+                if (";" in password or "=" in password) and self._mode is _WHATWG:
+                    # Inlined quote_userinfo(), as in with_user().
+                    password = password.replace(";", "%3B").replace("=", "%3D")
             elif self._mode is _WHATWG:
                 # WHATWG has no empty password, see _encode_url().
                 password = None
@@ -2118,15 +2342,22 @@ class URL:
             raise ValueError("host replacement is not allowed for relative URLs")
         if not host:
             raise ValueError("host removing is not allowed")
-        encoded_host, whatwg_host, idna2003 = _encode_host(host, validate_host=True)
-        if idna2003 and self._mode is not _WHATWG:
-            raise ValueError(_idna2003_host_error(host))
         if (
-            whatwg_host is not encoded_host
+            self._scheme not in SPECIAL_SCHEMES
             and self._mode is _WHATWG
-            and (self._scheme in SPECIAL_SCHEMES or encoded_host[0] == "[")
+            and _is_opaque_host(self._scheme, host)
         ):
-            encoded_host = _whatwg_special_host(encoded_host, whatwg_host)
+            encoded_host = _encode_opaque_host(host)
+        else:
+            encoded_host, whatwg_host, not_rfc = _encode_host(host, validate_host=True)
+            if not_rfc and self._mode is not _WHATWG:
+                raise ValueError(_rfc_host_error(host))
+            if (
+                whatwg_host is not encoded_host
+                and self._mode is _WHATWG
+                and (self._scheme in SPECIAL_SCHEMES or encoded_host[0] == "[")
+            ):
+                encoded_host = _whatwg_special_host(encoded_host, whatwg_host)
         port = self.explicit_port
         netloc = make_netloc(self.raw_user, self.raw_password, encoded_host, port)
         if self._scheme == "file" and self._mode is _WHATWG:
@@ -2235,7 +2466,9 @@ class URL:
 
         """
         # N.B. doesn't cleanup query/fragment
-        query = get_str_query(*args, **kwargs) or ""
+        query = (get_str_query_whatwg if self._mode is _WHATWG else get_str_query)(
+            *args, **kwargs
+        ) or ""
         url = from_parts_uncached(
             self._scheme,
             self._netloc,
@@ -2265,7 +2498,11 @@ class URL:
         >>> url.extend_query(a=3, c=4)
         URL('http://example.com/?a=1&b=2&a=3&c=4')
         """
-        if not (new_query := get_str_query(*args, **kwargs)):
+        if not (
+            new_query := (
+                get_str_query_whatwg if self._mode is _WHATWG else get_str_query
+            )(*args, **kwargs)
+        ):
             return self
         if query := self._query:
             # both strings are already encoded so we can use a simple
@@ -2325,11 +2562,25 @@ class URL:
         elif isinstance(in_query, Mapping):
             qm: MultiDict[QueryVariable] = MultiDict(self._parsed_query)
             qm.update(in_query)
-            query = get_str_query_from_sequence_iterable(qm.items())
+            query = get_str_query_from_sequence_iterable(
+                qm.items(),
+                (
+                    WHATWG_QUERY_PART_QUOTER
+                    if self._mode is _WHATWG
+                    else QUERY_PART_QUOTER
+                ),
+            )
         elif isinstance(in_query, str):
             qstr: MultiDict[str] = MultiDict(self._parsed_query)
             qstr.update(query_to_pairs(in_query))
-            query = get_str_query_from_iterable(qstr.items())
+            query = get_str_query_from_iterable(
+                qstr.items(),
+                (
+                    WHATWG_QUERY_PART_QUOTER
+                    if self._mode is _WHATWG
+                    else QUERY_PART_QUOTER
+                ),
+            )
         elif isinstance(in_query, (bytes, bytearray, memoryview)):
             msg = "Invalid query type: bytes, bytearray and memoryview are forbidden"
             raise TypeError(msg)
@@ -2339,12 +2590,17 @@ class URL:
             # same key pointing to multiple values are allowed to use
             # `_query_seq_pairs`.
             if TYPE_CHECKING:
-                in_query = cast(
-                    Sequence[tuple[Union[str, istr], SimpleQuery]], in_query
-                )
+                in_query = cast(Sequence[tuple[str | istr, SimpleQuery]], in_query)
             qs: MultiDict[SimpleQuery] = MultiDict(self._parsed_query)
             qs.update(in_query)
-            query = get_str_query_from_iterable(qs.items())
+            query = get_str_query_from_iterable(
+                qs.items(),
+                (
+                    WHATWG_QUERY_PART_QUOTER
+                    if self._mode is _WHATWG
+                    else QUERY_PART_QUOTER
+                ),
+            )
         else:
             raise TypeError(
                 "Invalid query type: only str, mapping or "
@@ -2393,7 +2649,9 @@ class URL:
         elif not isinstance(fragment, str):
             raise TypeError("Invalid fragment type")
         else:
-            raw_fragment = FRAGMENT_QUOTER(fragment)
+            raw_fragment = (
+                WHATWG_FRAGMENT_QUOTER if self._mode is _WHATWG else FRAGMENT_QUOTER
+            )(fragment)
         if empty := self._empty:
             if self._fragment == raw_fragment and not empty & EMPTY_FRAGMENT:
                 return self
@@ -2477,12 +2735,14 @@ class URL:
 
     def with_suffix(
         self,
-        suffix: str,
+        suffix: str = "",
         *,
         keep_query: bool = False,
         keep_fragment: bool = False,
     ) -> "URL":
         """Return a new URL with suffix (file extension of name) replaced.
+
+        If suffix is an empty string (the default), remove the suffix from the URL.
 
         Query and fragment parts are cleaned up.
 
@@ -2490,8 +2750,9 @@ class URL:
         """
         if not isinstance(suffix, str):
             raise TypeError("Invalid suffix type")
-        if suffix and not suffix[0] == "." or suffix == "." or "/" in suffix:
-            raise ValueError(f"Invalid suffix {suffix!r}")
+        if suffix:
+            if suffix[0] != "." or suffix == "." or "/" in suffix:
+                raise ValueError(f"Invalid suffix {suffix!r}")
         name = self.raw_name
         if not name:
             raise ValueError(f"{self!r} has an empty name")
@@ -2513,6 +2774,12 @@ class URL:
             if parts[0] == "/":
                 parts[0] = ""  # replace leading '/'
 
+        path = "/".join(parts)
+        if self._mode is _WHATWG and _is_opaque_path(
+            self._scheme, netloc, path, self._empty
+        ):
+            # "sc:a .txt" without its suffix is "sc:a %20".
+            path = _derived_opaque_path(path)
         query = self._query if keep_query else ""
         fragment = self._fragment if keep_fragment else ""
         if empty := self._empty:
@@ -2520,15 +2787,13 @@ class URL:
             return from_parts(
                 self._scheme,
                 netloc,
-                "/".join(parts),
+                path,
                 query,
                 fragment,
                 self._mode,
                 empty,
             )
-        return from_parts(
-            self._scheme, netloc, "/".join(parts), query, fragment, self._mode
-        )
+        return from_parts(self._scheme, netloc, path, query, fragment, self._mode)
 
     def join(self, url: "URL") -> "URL":
         """Join URLs
@@ -2552,8 +2817,53 @@ class URL:
         if scheme != self._scheme or (
             url._scheme and (scheme not in USES_RELATIVE or self._mode is not _WHATWG)
         ):
+            if (
+                not url._netloc
+                and self._mode is _WHATWG
+                and scheme != self._scheme
+                and scheme in SCHEME_REQUIRES_HOST
+            ):
+                # "http:" and "http:?q" are references to an http base only;
+                # against any other base WHATWG reads them as absolute URLs
+                # without a host and fails.
+                raise ValueError(
+                    f"Invalid URL: host is required for absolute urls"
+                    f" with the {scheme} scheme"
+                )
             # The result follows the base URL's compatibility mode.
             return url if url._mode is self._mode else URL(url, mode=self._mode)
+        if self._mode is not _WHATWG and url._mode is _WHATWG:
+            # RFC 3986 mode does not allow what WHATWG mode keeps as written.
+            url = _rfc_reference(url)
+        elif url._scheme and _is_opaque_path(
+            url._scheme, url._netloc, url._path, url._empty
+        ):
+            # "svn:a b" against "svn://h/" is merged as "svn://h/a%20b".
+            url = _hierarchical_reference(url)
+
+        if (
+            not self._netloc
+            and self._mode is _WHATWG
+            and not url._scheme
+            and self._scheme
+            and self._scheme not in SPECIAL_SCHEMES
+            and not self._empty & EMPTY_AUTHORITY
+            and self._path[:1] != "/"
+            and (
+                url._netloc
+                or url._path
+                or url._query
+                or url._empty & ~EMPTY_FRAGMENT
+                or not (url._fragment or url._empty & EMPTY_FRAGMENT)
+            )
+        ):
+            # WHATWG resolves only a fragment against a base with an opaque
+            # path, such as "sc:sd" or "mailto:a@b"; RFC 3986 section 5.2.2
+            # merges the paths ("i" against "sc:sd" is "sc:i").
+            raise ValueError(
+                f"Invalid URL: cannot resolve {str(url)!r} against"
+                f" {str(self)!r}, which has an opaque path"
+            )
 
         if "_join_path" in url._cache:
             join_path = url._cache["_join_path"]
@@ -2585,25 +2895,41 @@ class URL:
                 # WHATWG reads a reference against a file URL in the file
                 # state, as it reads one with the "file:" scheme; there "C|"
                 # is the drive letter "C:" and "//C:" is no authority.
-                ref = encode_url(f"file:{join_path}")
+                # "#" keeps a space before the query, which URL() would strip.
+                ref = encode_url(f"file:{join_path}#")
+                ref_path = ref._path
+                ref_empty = ref._empty & EMPTY_AUTHORITY
+                if (rootless := ref._cache.get("_join_path")) is not None:
+                    # "C|" is "file:///C:", but as a reference its path is
+                    # the rootless "C:", see _encode_url().
+                    ref_path = rootless
+                    ref_empty = 0
                 url = from_parts(
                     scheme,
                     ref._netloc,
-                    ref._path,
+                    ref_path,
                     url._query,
                     url._fragment,
                     url._mode,
-                    ref._empty & EMPTY_AUTHORITY | url._empty & ~EMPTY_AUTHORITY,
+                    ref_empty | url._empty & ~EMPTY_AUTHORITY,
                 )
             elif _is_pipe_drive_authority(join_path):
                 raise ValueError(
                     f"Invalid URL: {join_path!r} has a drive letter for an"
                     f" authority, which only a file URL accepts"
                 )
+            elif url._empty & EMPTY_AUTHORITY and scheme in SCHEME_REQUIRES_HOST:
+                # "///h/p" with "%" or "[" in it, see _encode_url().
+                return self._join_empty_host(url, scheme, join_path)
             elif scheme in SPECIAL_SCHEMES and self._mode is _WHATWG:
                 # A relative reference with "\\" (see _backslashes()); the
                 # query and the fragment may have changed since it was parsed.
                 ref = encode_url(join_path)
+                if not ref._netloc and ref._empty & EMPTY_AUTHORITY:
+                    # "/\\/h/p" is "///h/p", see _join_empty_host().
+                    return self._join_empty_host(
+                        url, scheme, ref._cache.get("_join_path", ref._path)
+                    )
                 url = from_parts(
                     ref._scheme,
                     ref._netloc,
@@ -2625,6 +2951,8 @@ class URL:
                 join_netloc, join_path, join_empty = _moved_parts(
                     url, scheme, self._mode, 0
                 )
+            if "\\" in join_path:
+                join_path = _reference_path(join_path, scheme, join_netloc, self._mode)
             return from_parts(
                 scheme,
                 join_netloc,
@@ -2637,6 +2965,8 @@ class URL:
 
         orig_path = self._path
         if join_path := url._path:
+            if "\\" in join_path:
+                join_path = _reference_path(join_path, scheme, self._netloc, self._mode)
             if scheme == "file" and self._mode is _WHATWG:
                 path = _file_join_path(orig_path, join_path)
             else:
@@ -2651,7 +2981,17 @@ class URL:
                     # segment, so percent-encoded delimiters in the base are
                     # kept as is.
                     path = orig_path[: orig_path.rfind("/") + 1] + join_path
-                path = normalize_path(path) if "." in path else path
+                if "." in path:
+                    path = (
+                        normalize_path(path)
+                        if self._netloc or self._mode is _WHATWG or not scheme
+                        # RFC 3986 section 5.2.4, also for a path without a
+                        # leading "/": "sd/../i" is "/i".
+                        else remove_dot_segments(path)
+                    )
+                    if not self._netloc and self._mode is _WHATWG:
+                        # "svn:.//a b/x" and "svn:d" give "svn:/a%20b/d".
+                        path = _derived_opaque_path(path)
         else:
             path = orig_path
 
@@ -2668,17 +3008,20 @@ class URL:
         """join() for URLs with empty components; the same algorithm as
         join() takes for other URLs, plus the empty component rules."""
         join_empty = url._empty
-        # An empty authority in the reference wins only where a URL may have
-        # an empty host; for http and friends "///a" keeps the base host.
-        if url._netloc or (
-            join_empty & EMPTY_AUTHORITY and scheme not in SCHEME_REQUIRES_HOST
-        ):
+        if url._netloc or join_empty & EMPTY_AUTHORITY:
+            if not url._netloc and scheme in SCHEME_REQUIRES_HOST:
+                # A path edited after parsing, such as by with_name(), has
+                # lost the authority as written, see _encode_url(); its "["
+                # stays "%5B", which the host parser rejects.
+                return self._join_empty_host(url, scheme, url._path)
             join_netloc = url._netloc
             join_path = url._path
             if not url._scheme or url._mode is not _WHATWG:
                 join_netloc, join_path, join_empty = _moved_parts(
                     url, scheme, self._mode, join_empty
                 )
+            if "\\" in join_path:
+                join_path = _reference_path(join_path, scheme, join_netloc, self._mode)
             return from_parts(
                 scheme,
                 join_netloc,
@@ -2692,6 +3035,8 @@ class URL:
         orig_path = self._path
         has_authority = self._netloc or self._empty & EMPTY_AUTHORITY
         if join_path := url._path:
+            if "\\" in join_path:
+                join_path = _reference_path(join_path, scheme, self._netloc, self._mode)
             if scheme == "file" and self._mode is _WHATWG:
                 path = _file_join_path(orig_path, join_path)
             else:
@@ -2706,7 +3051,17 @@ class URL:
                     # segment, so percent-encoded delimiters in the base are
                     # kept as is.
                     path = orig_path[: orig_path.rfind("/") + 1] + join_path
-                path = normalize_path(path) if "." in path else path
+                if "." in path:
+                    path = (
+                        normalize_path(path)
+                        if has_authority or self._mode is _WHATWG or not scheme
+                        # RFC 3986 section 5.2.4, also for a path without a
+                        # leading "/": "sd/../i" is "/i".
+                        else remove_dot_segments(path)
+                    )
+                    if not has_authority and self._mode is _WHATWG:
+                        # "svn:.//a b/x" and "svn:d" give "svn:/a%20b/d".
+                        path = _derived_opaque_path(path)
         else:
             path = orig_path
 
@@ -2728,6 +3083,35 @@ class URL:
             self._empty & EMPTY_AUTHORITY | query_empty | join_empty & EMPTY_FRAGMENT,
         )
 
+    def _join_empty_host(self, url: "URL", scheme: str, path: str) -> "URL":
+        """join() for a reference with an empty authority, such as "///a",
+        against a base whose scheme needs a host.
+
+        RFC 3986 section 5.2.2 takes the empty authority of the reference,
+        which RFC 9110 section 4.2.1 rejects for http, so RFC 3986 mode
+        fails as it does on "http:///a". The WHATWG parser reads such a
+        reference in the special authority ignore slashes state, where the
+        host follows the slashes: "///a/b" is "http://a/b" and "//" fails.
+        path is the path of the reference, as written when the path quoter
+        would have changed its authority part, see _encode_url().
+        """
+        if self._mode is not _WHATWG:
+            raise ValueError(
+                f"Invalid URL: joining {str(url)!r} gives an empty host,"
+                f" which the {scheme} scheme does not allow"
+            )
+        # "#" keeps a space before the query, which URL() would strip.
+        joined = URL(f"{scheme}://{path.lstrip('/')}#")
+        return from_parts(
+            scheme,
+            joined._netloc,
+            joined._path,
+            url._query,
+            url._fragment,
+            self._mode,
+            url._empty & ~EMPTY_AUTHORITY,
+        )
+
     def joinpath(self, *other: str, encoded: bool = False) -> "URL":
         """Return a new URL with the elements in other appended to the path."""
         return self._make_child(other, encoded=encoded)
@@ -2740,27 +3124,100 @@ class URL:
             # An IPv6 zone identifier stays percent-encoded, which is the
             # only form the parser accepts.
             host = f"[{self.raw_host}]" if "%" in host else f"[{host}]"
-        # WHATWG mode reads "\\" in the path as "/", so it stays encoded.
-        path = human_quote(self.path, "#?\\")
+        elif (
+            self._scheme not in SPECIAL_SCHEMES
+            and host
+            and host is not (raw_host := self.raw_host)
+        ):
+            # A decoded opaque host that the parser would reject, such as
+            # "a\uff0fb", whose NFKC form has a "/", stays percent-encoded.
+            try:
+                _check_netloc(host)
+            except ValueError:
+                host = raw_host
+        # A "\\" written as is and "%5C" both stay as they are, see
+        # _keeps_backslash(), as do "[" and "%5B" and the others that WHATWG
+        # mode keeps, see WHATWG_PATH_CHARS, and the escapes of reserved
+        # characters, see _HUMAN_PATH_PCT_RE. An empty path stays empty where
+        # str() keeps it so, see __str__().
+        # An opaque path keeps " " and others as written, and their escapes
+        # too, see WHATWG_OPAQUE_PATH_CHARS.
+        path_pct_re = _HUMAN_PATH_PCT_RE
+        if (
+            "%" in self._path
+            and self._mode is _WHATWG
+            and _is_opaque_path(self._scheme, self._netloc, self._path, self._empty)
+        ):
+            path_pct_re = _HUMAN_OPAQUE_PATH_PCT_RE
+        if (
+            "%" in self._path
+            and path_pct_re.search(self._path)
+            or "\\" in self._path
+            and _keeps_backslash(self._scheme, self._netloc, self._mode)
+        ):
+            path: str | None = _human_kept(self._path, "#?", path_pct_re)
+        elif (
+            self._path
+            or self._scheme in SPECIAL_SCHEMES
+            or not self._scheme
+            or self._scheme.lower() in SPECIAL_SCHEMES
+        ):
+            path = human_quote(self.path, "#?\\")
+        else:
+            path = ""
         if TYPE_CHECKING:
             assert path is not None
         if not self._scheme and not self._netloc:
             path = _encode_relative_colon(path, self._mode)
-        query_string = "&".join(
-            "{}={}".format(human_quote(k, "#&+;="), human_quote(v, "#&+;="))
-            for k, v in self.query.items()
-        )
-        fragment = human_quote(self.fragment, "")
+        if not self._query:
+            query_string = ""
+        elif (
+            "%" in self._query
+            and ("%3" in self._query or _WHATWG_QUERY_PCT_RE.search(self._query))
+            or ";" in self._query
+        ):
+            query_string = _human_query(self._query)
+        else:
+            # A name without "=" and an empty pair stay as they are written,
+            # "?a&&b" is not "?a=&b=", see _human_query(). The query has
+            # the pairs that are not empty, in order.
+            pairs = iter(self.query.items())
+            query_parts: list[str] = []
+            for raw_pair in self._query.split("&"):
+                if not raw_pair:
+                    query_parts.append("")
+                    continue
+                k, v = next(pairs)
+                if (equals := raw_pair.count("=")) > 1:
+                    # "=" in a value stays as it is written, see _human_pair().
+                    query_parts.append(_human_pair(raw_pair))
+                    continue
+                k = cast(str, human_quote(k, "#&+;="))
+                if equals:
+                    query_parts.append(f"{k}={human_quote(v, '#&+;=')}")
+                else:
+                    query_parts.append(k)
+            query_string = "&".join(query_parts)
+        if "%" in self._fragment and _WHATWG_FRAGMENT_PCT_RE.search(self._fragment):
+            fragment: str | None = _human_kept(
+                self._fragment, "", _WHATWG_FRAGMENT_PCT_RE
+            )
+        else:
+            fragment = human_quote(self.fragment, "")
         if TYPE_CHECKING:
             assert fragment is not None
         if host is None and self._netloc:
             host = ""  # an authority without a host, e.g. "user@:8080"
         netloc = make_netloc(user, password, host, self.explicit_port)
         if empty := self._str_empty:
-            return unsplit_result_empty(
+            human = unsplit_result_empty(
                 self._scheme, netloc, path, query_string, fragment, empty
             )
-        return unsplit_result(self._scheme, netloc, path, query_string, fragment)
+        else:
+            human = unsplit_result(self._scheme, netloc, path, query_string, fragment)
+        if human and (human[-1] == " " or human[0] == " "):
+            return _human_edge_spaces(self, human)
+        return human
 
     if HAS_PYDANTIC:
         # Borrowed from https://docs.pydantic.dev/latest/concepts/types/#handling-third-party-types
@@ -2814,7 +3271,28 @@ def _idna_decode(raw: str) -> str:
     try:
         return idna.decode(raw.encode("ascii"))
     except UnicodeError:  # e.g. '::1'
+        if _WHATWG_ONLY_HOST_RE.search(raw):
+            # IDNA2008 rejects the whole host for one label with "{", see
+            # _idna_encode_labels().
+            return ".".join(map(_idna_decode_label, raw.split(".")))
         return raw.encode("ascii").decode("idna")
+
+
+def _idna_decode_label(label: str) -> str:
+    """Decode a label of a host that has '"', "`", "{" or "}".
+
+    A label with them is decoded from Punycode without the IDNA checks, as
+    _idna_encode_labels() encodes it; IDNA2003 would map "faß{b}" to
+    "fass{b}" and fail to round-trip.
+    """
+    if not _WHATWG_ONLY_HOST_RE.search(label):
+        return _idna_decode(label)
+    if label[:4] == "xn--":
+        try:
+            return label[4:].encode("ascii").decode("punycode")
+        except UnicodeError:
+            pass
+    return label
 
 
 @lru_cache(_DEFAULT_IDNA_SIZE)
@@ -2827,7 +3305,42 @@ def _idna_encode(host: str) -> tuple[str, bool]:
     try:
         return idna.encode(host, uts46=True).decode("ascii"), False
     except UnicodeError:
+        try:
+            mapped = idna.uts46_remap(host, std3_rules=False, transitional=False)
+        except UnicodeError:
+            mapped = ""
+        if _WHATWG_ONLY_HOST_RE.search(mapped):
+            return _idna_encode_labels(mapped), True
         return host.encode("idna").decode("ascii"), True
+
+
+def _idna_encode_labels(mapped: str) -> str:
+    """Encode a host mapped with UTS #46 that has '"', "`", "{" or "}".
+
+    IDNA2008 rejects a label with them, which UTS #46 accepts without
+    UseSTD3ASCIIRules, as WHATWG uses it. Such a label is encoded with
+    Punycode, the other labels one by one; IDNA2003, the fallback for the
+    whole host, would turn "faß" into "fass" where WHATWG has "xn--fa-hia".
+    """
+    return ".".join(
+        label
+        if label.isascii()
+        else _idna_encode(label)[0]
+        if not _WHATWG_ONLY_HOST_RE.search(label)
+        else _punycode_label(label)
+        for label in mapped.split(".")
+    )
+
+
+def _punycode_label(label: str) -> str:
+    """Encode a label with Punycode after the checks UTS #46 makes.
+
+    The label must not start with a combining mark and must follow the
+    bidi rule of RFC 5893, as WHATWG has CheckBidi set: "x{א}" fails.
+    """
+    idna.check_initial_combiner(label)
+    idna.check_bidi(label)
+    return "xn--" + label.encode("punycode").decode("ascii")
 
 
 _HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
@@ -2835,20 +3348,204 @@ _HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
 _NUMERIC_HOST_TAIL = frozenset("0123456789abcdefxABCDEFX.")
 
 
+# The characters that WHATWG mode keeps as written in each component and
+# RFC 3986 mode does not allow, see WHATWG_PATH_CHARS, and their escapes in
+# either case: encoded=True keeps "%5b".
+_WHATWG_PATH_CHARS_RE = re.compile(f"[{re.escape(WHATWG_PATH_CHARS)}]")
+_WHATWG_QUERY_CHARS_RE = re.compile(f"[{re.escape(WHATWG_QUERY_CHARS)}]")
+_WHATWG_FRAGMENT_CHARS_RE = re.compile(f"[{re.escape(WHATWG_FRAGMENT_CHARS)}]")
+# The path also keeps the escapes of the RFC 3986 reserved characters that
+# it allows as written ("/", ":", "@" and the sub-delims): decoding one
+# gives a different URL, as "a%2Fb" is a single segment and "a/b" two.
+_HUMAN_PATH_PCT_RE = re.compile(
+    "(%(?:2[146-9A-CF]|3[AB]|3D|40|5[B-D]|7C))", re.IGNORECASE
+)
+_WHATWG_QUERY_PCT_RE = re.compile("(%(?:5[B-E]|60|7[B-D]))", re.IGNORECASE)
+# The escapes that human_repr() keeps in the query: those above, "%3B" and
+# "%3D", whose decoded ";" and "=" would read as written ones.
+_HUMAN_QUERY_PCT_RE = re.compile("(%(?:3[BD]|5[B-E]|60|7[B-D]))", re.IGNORECASE)
+_WHATWG_FRAGMENT_PCT_RE = re.compile("(%(?:23|5[B-E]|7[B-D]))", re.IGNORECASE)
+# An opaque path keeps more, see WHATWG_OPAQUE_PATH_CHARS; only an opaque
+# path can have the characters _WHATWG_OPAQUE_ONLY_RE matches as written.
+_WHATWG_OPAQUE_PATH_CHARS_RE = re.compile(f"[{re.escape(WHATWG_OPAQUE_PATH_CHARS)}]")
+_WHATWG_OPAQUE_ONLY_RE = re.compile('[ "<>^`{}]')
+# The escapes that human_repr() keeps in an opaque path: those above and
+# the reserved ones that _HUMAN_PATH_PCT_RE keeps.
+_HUMAN_OPAQUE_PATH_PCT_RE = re.compile(
+    "(%(?:2[0-246-9A-CF]|3[A-E]|40|5[B-E]|60|7[B-D]))", re.IGNORECASE
+)
+
+
+def _pct_encode_match(match: "re.Match[str]") -> str:
+    return f"%{ord(match[0]):02X}"
+
+
+def _human_kept(
+    raw: str,
+    unsafe: str,
+    pct_re: "re.Pattern[str]",
+    unquoter: Callable[[str], str] = UNQUOTER,
+) -> str:
+    """Decode raw for human_repr(), keeping the escapes that pct_re matches.
+
+    WHATWG mode keeps "[" and others as written and their escapes encoded
+    (see WHATWG_PATH_CHARS), so decoding an escape would change the URL.
+    """
+    parts = pct_re.split(raw)
+    parts[::2] = [cast(str, human_quote(unquoter(part), unsafe)) for part in parts[::2]]
+    return "".join(parts)
+
+
+# What the decoded spaces of human_repr() are written as in a raw URL.
+_SPACE_TOKEN_RE = re.compile(r"%20|\+")
+
+
+def _human_edge_spaces(url: "URL", human: str) -> str:
+    """Write the spaces at either end of human as they are in url.
+
+    The parser strips the spaces around a URL string, so the decoded "+" or
+    "%20" at the end of the last component, and at the start of the path of
+    a relative URL, stay as they are written. They are the last and the
+    first of the "+" and "%20" in the component.
+    """
+    if count := len(human) - len(human.rstrip(" ")):
+        tokens = _SPACE_TOKEN_RE.findall(url._fragment or url._query or url._path)
+        human = human[:-count] + "".join(tokens[-count:])
+    if count := len(human) - len(human.lstrip(" ")):
+        tokens = _SPACE_TOKEN_RE.findall(url._path)
+        human = "".join(tokens[:count]) + human[count:]
+    return human
+
+
+def _human_query(raw: str) -> str:
+    """Return the query of human_repr() for a raw query with kept escapes.
+
+    Kept are the escapes of WHATWG mode, see _WHATWG_QUERY_PCT_RE, and the
+    escapes of "=" and ";", which stay apart from a literal "=" and ";".
+
+    The pairs are split as query_to_pairs() does, see _human_kept(). A name
+    without "=" and an empty pair stay as they are written, so that the
+    query of human_repr() is the same query.
+    """
+    return "&".join(_human_pair(pair) for pair in raw.split("&"))
+
+
+def _human_pair(raw: str) -> str:
+    """Return a query pair of human_repr(), see _human_query().
+
+    The pair is split at the first "=" as query_to_pairs() does. A literal
+    "=" or ";" and the escapes "%3D" and "%3B" stay as they are written, as
+    do the escapes that WHATWG mode keeps, so that the pair is the same pair.
+    """
+    return "=".join(
+        _human_kept(part, "#&+", _HUMAN_QUERY_PCT_RE, UNQUOTER_PLUS)
+        for part in raw.split("=", 1)
+    )
+
+
+def _rfc_reference(url: "URL") -> "URL":
+    """Return url, a WHATWG mode URL, with the characters that only WHATWG
+    mode keeps as written encoded, for join() into an RFC 3986 mode base.
+    """
+    path = (
+        _WHATWG_OPAQUE_PATH_CHARS_RE
+        if _is_opaque_path(url._scheme, url._netloc, url._path, url._empty)
+        else _WHATWG_PATH_CHARS_RE
+    ).sub(_pct_encode_match, url._path)
+    query = _WHATWG_QUERY_CHARS_RE.sub(_pct_encode_match, url._query)
+    fragment = _WHATWG_FRAGMENT_CHARS_RE.sub(_pct_encode_match, url._fragment)
+    if path is url._path and query is url._query and fragment is url._fragment:
+        return url
+    ref = from_parts_uncached(
+        url._scheme, url._netloc, path, query, fragment, url._mode, url._empty
+    )
+    if "_join_path" in url._cache:
+        url._keep_join_path(ref)
+    return ref
+
+
+def _hierarchical_reference(url: "URL") -> "URL":
+    """Return url, a WHATWG mode URL with an opaque path, with the characters
+    that only an opaque path keeps as written encoded, for join() to merge
+    its path with the path of the base.
+    """
+    path = _WHATWG_OPAQUE_ONLY_RE.sub(_pct_encode_match, url._path)
+    if path is url._path:
+        return url
+    return from_parts_uncached(
+        url._scheme, url._netloc, path, url._query, url._fragment, url._mode, url._empty
+    )
+
+
+def _keeps_backslash(scheme: str, netloc: str, mode: Mode) -> bool:
+    """Tell if the path of a URL can have "\\" as written.
+
+    Only WHATWG mode keeps it, in the path of a URL whose scheme is not
+    special and of a relative reference without an authority. A special URL
+    and a network-path reference read it as "/" (see _backslashes()), and
+    RFC 3986 mode rejects it, so their paths have "%5C" instead.
+    """
+    return mode is _WHATWG and (scheme not in SPECIAL_SCHEMES if scheme else not netloc)
+
+
+def _reference_path(path: str, scheme: str, netloc: str, mode: Mode) -> str:
+    """Return the path of a reference joined into a URL, see join().
+
+    A reference keeps "\\" as written, which the URL may read as "/" or
+    reject, see _keeps_backslash().
+    """
+    if _keeps_backslash(scheme, netloc, mode):
+        return path
+    return path.replace("\\", "%5C")
+
+
 def _moved_url(url: "URL", scheme: str, mode: Mode) -> "URL":
     """Return url moved under scheme and mode, see _moved_parts()."""
+    opaque = url._mode is _WHATWG and _is_opaque_path(
+        url._scheme, url._netloc, url._path, url._empty
+    )
     netloc, path, empty = _moved_parts(url, scheme, mode, url._empty)
-    if path and not url._path and not (url._netloc or url._empty & EMPTY_AUTHORITY):
-        # "file:" and "file:?q" became "file:///" and "file:///?q" in WHATWG
-        # mode, but as a reference they keep the path of a file base, as
-        # the parsed ones do, see _encode_url(). The cache of a from_parts()
-        # URL is shared, so this one gets its own.
-        moved = from_parts_uncached(
-            scheme, netloc, path, url._query, url._fragment, mode, empty
+    query = url._query
+    fragment = url._fragment
+    if mode is not _WHATWG and url._mode is _WHATWG:
+        # RFC 3986 mode does not allow what WHATWG mode keeps as written,
+        # see WHATWG_PATH_CHARS and WHATWG_OPAQUE_PATH_CHARS.
+        path = (_WHATWG_OPAQUE_PATH_CHARS_RE if opaque else _WHATWG_PATH_CHARS_RE).sub(
+            _pct_encode_match, path
         )
-        moved._cache["_join_path"] = ""
+        query = _WHATWG_QUERY_CHARS_RE.sub(_pct_encode_match, query)
+        fragment = _WHATWG_FRAGMENT_CHARS_RE.sub(_pct_encode_match, fragment)
+    else:
+        if opaque and not _is_opaque_path(scheme, netloc, path, empty):
+            # "sc:a b" moved to "file:///a%20b": only an opaque path keeps
+            # " " as written.
+            path = _WHATWG_OPAQUE_ONLY_RE.sub(_pct_encode_match, path)
+        if "\\" in path and not _keeps_backslash(scheme, netloc, mode):
+            path = path.replace("\\", "%5C")
+    if (
+        empty & EMPTY_AUTHORITY
+        and url._path[:1] != "/"
+        and not (url._netloc or url._empty & EMPTY_AUTHORITY)
+    ):
+        # "file:", "file:?q" and "file:a" became "file:///", "file:///?q"
+        # and "file:///a" in WHATWG mode, but as a reference they keep the
+        # path as written, relative to the path of a file base, as the
+        # parsed ones do, see _encode_url(). The cache of a from_parts() URL
+        # is shared, so this one gets its own.
+        join_path = url._path
+        if opaque:
+            join_path = _WHATWG_OPAQUE_ONLY_RE.sub(_pct_encode_match, join_path)
+        moved = from_parts_uncached(scheme, netloc, path, query, fragment, mode, empty)
+        moved._cache["_join_path"] = normalize_drive_letter(join_path).replace(
+            "\\", "%5C"
+        )
         return moved
-    return from_parts(scheme, netloc, path, url._query, url._fragment, mode, empty)
+    if scheme == url._scheme and mode is url._mode and "_join_path" in url._cache:
+        # "file:a" stays itself, also as a reference.
+        moved = from_parts_uncached(scheme, netloc, path, query, fragment, mode, empty)
+        url._keep_join_path(moved)
+        return moved
+    return from_parts(scheme, netloc, path, query, fragment, mode, empty)
 
 
 def _moved_parts(
@@ -2858,8 +3555,10 @@ def _moved_parts(
 
     with_scheme(), join() and a change of mode can move a host that was
     parsed under another scheme or mode into a special-scheme WHATWG URL,
-    where the host is percent-decoded and one that ends in a number is
-    parsed as an IPv4 address. An RFC 3986 mode URL moved into WHATWG mode
+    where the host is percent-decoded and lowercased and one that ends in a
+    number is parsed as an IPv4 address. The opaque host of a non-special
+    WHATWG URL is kept under another non-special scheme, and validated as a
+    domain under a special one. An RFC 3986 mode URL moved into WHATWG mode
     also loses an empty password and an empty userinfo, see
     _drop_empty_password(). A file URL also loses "localhost" and must not
     have userinfo or a port, see _check_whatwg_file_authority(), and reads a
@@ -2869,24 +3568,55 @@ def _moved_parts(
     if mode is not _WHATWG:
         return netloc, url._path, empty
     if not netloc:
-        if not url._path and scheme == "file":
-            # A file URL has an authority and a path, "/" at least.
-            return "", "/", empty | EMPTY_AUTHORITY
+        if scheme == "file" and (
+            url._path[:1] != "/" or "|" in url._path or "." in url._path
+        ):
+            # A file URL has an authority and an absolute path without dot
+            # segments, "/" at least, as the parser gives for "file:",
+            # "file:a", "file:C|/a" and "file:/a/..", see _encode_url().
+            if (path := url._path)[:1] != "/":
+                path = f"/{path}"
+                empty |= EMPTY_AUTHORITY
+            path = normalize_drive_letter(path)
+            if "." in path:
+                path = normalize_file_path(path)
+            return "", path, empty
         return netloc, url._path, empty
     host = url.raw_host
     if (scheme in SPECIAL_SCHEMES or "[" in netloc) and host:
-        # The WHATWG host is cached with the encoding of the host.
-        encoded, whatwg_host, _ = _encode_host(host, False)
+        # The WHATWG host is cached with the encoding of the host. An opaque
+        # host was not checked as a domain, see _encode_opaque_host().
+        encoded, whatwg_host, _ = _encode_host(
+            host,
+            url._mode is _WHATWG
+            and url._scheme not in SPECIAL_SCHEMES
+            and _is_opaque_host(url._scheme, host),
+        )
         if whatwg_host is not encoded:
             host = _whatwg_special_host(encoded, whatwg_host)
             netloc = make_netloc(
                 url.raw_user, url.raw_password, host, url.explicit_port
             )
+        elif encoded != host and "[" not in netloc:
+            # An opaque host is not lowercased, see _encode_opaque_host().
+            host = encoded
+            netloc = make_netloc(
+                url.raw_user, url.raw_password, host, url.explicit_port
+            )
+    if url._mode is not _WHATWG and "@" in netloc:
+        # The userinfo of RFC 3986 mode can have ";" and "=", which WHATWG
+        # mode encodes, see _whatwg_requote_userinfo().
+        userinfo, _, hostport = netloc.rpartition("@")
+        user, colon, password = userinfo.partition(":")
+        user = _whatwg_requote_userinfo(user)
+        password = _whatwg_requote_userinfo(password)
+        netloc = f"{user}{colon}{password}@{hostport}"
     if ":@" in netloc or netloc[0] == "@":
         netloc = _drop_empty_password(netloc)
     if scheme == "file":
-        if is_drive_letter(netloc):
-            path = _whatwg_file_drive(netloc, url._path)
+        # The netloc as written: the host above is lowercased.
+        if is_drive_letter(url._netloc):
+            path = _whatwg_file_drive(url._netloc, url._path)
             if "." in path:
                 path = normalize_file_path(path)
             return "", path, empty | EMPTY_AUTHORITY
@@ -2930,6 +3660,66 @@ def _whatwg_special_host(host: str, whatwg_host: str | None) -> str:
             raise ValueError(f"Host {host!r} is not a valid host once percent-decoded")
         raise ValueError(f"Host {host!r} ends in a number but is not an IPv4 address")
     return whatwg_host
+
+
+# The forbidden host code points of the WHATWG URL Standard, which the
+# opaque-host parser rejects.
+_FORBIDDEN_HOST_RE = re.compile(r"[\x00\t\n\r #/:<>?@\[\\\]^|]")
+# The C0 control percent-encode set, which the opaque-host parser encodes.
+_C0_CONTROL_PERCENT_ENCODE_RE = re.compile(r"[^\x20-\x7e]+")
+# The percent-encoded octets of a non-ASCII host, see _decode_opaque_host().
+_NON_ASCII_ESCAPES_RE = re.compile(r"(?:%[89A-Fa-f][0-9A-Fa-f])+")
+
+
+def _is_opaque_host(scheme: str, host: str) -> bool:
+    """Tell if the WHATWG mode host of a URL whose scheme is not special is
+    an opaque host.
+
+    The WHATWG URL Standard parses the host of a non-special URL as an opaque
+    host, unless it is an IPv6 address in brackets. A relative reference has
+    no scheme yet, its host is encoded as a domain. The callers check that
+    the scheme is not special first, which keeps the call off the hot path;
+    URL.build() keeps the scheme as given, so "HTTP" is checked here.
+    """
+    return (
+        scheme != ""
+        and ":" not in host
+        and host[:1] != "["
+        and scheme.lower() not in SPECIAL_SCHEMES
+    )
+
+
+def _encode_opaque_host(host: str) -> str:
+    """Encode a host with the WHATWG opaque-host parser.
+
+    The host is neither lowercased nor encoded with IDNA: it is rejected if
+    it has a forbidden host code point and its C0 controls and non-ASCII
+    code points are percent-encoded, so "sc://Ñ" is "sc://%C3%91". A "%"
+    that does not start a percent-encoded octet is kept. RFC 3986 mode and
+    special schemes encode a domain instead, see _encode_host().
+    """
+    if invalid := _FORBIDDEN_HOST_RE.search(host):
+        raise ValueError(
+            f"Host {host!r} cannot contain {invalid.group()!r}"
+            f" (at position {invalid.start()})"
+        )
+    if host.isascii() and host.isprintable():
+        return host
+    return _C0_CONTROL_PERCENT_ENCODE_RE.sub(
+        lambda match: quote(match.group(), safe=""), host
+    )
+
+
+def _decode_opaque_host(raw: str) -> str:
+    """Decode the non-ASCII code points of an opaque host.
+
+    The percent-encoded ASCII characters stay encoded, as does an octet that
+    is not UTF-8, so that passing the result to with_host() gives the same
+    host back.
+    """
+    if "%" not in raw:
+        return raw
+    return _NON_ASCII_ESCAPES_RE.sub(lambda match: UNQUOTER(match.group()), raw)
 
 
 # A number with more significant digits than this in its base is at least
@@ -2997,21 +3787,44 @@ def _whatwg_decoded_host(host: str) -> str | None:
     "%e2%98%83" is "xn--n3h" and "ho%00st" fails. The result goes on to
     the IPv4 parser like any other host. None means WHATWG fails, or gives
     a host that yarl rejects anyway, like one with a default-ignorable code
-    point or a character outside the RFC 3986 reg-name.
+    point that UTS #46 does not ignore, see _uts46_not_ignored().
     """
     decoded = unquote_to_bytes(host).decode("utf-8", "replace")
+    if not decoded.isascii() and _DEFAULT_IGNORABLE_RE.search(decoded):
+        if _uts46_not_ignored(decoded) is not None:
+            return None
+        if not (decoded := _DEFAULT_IGNORABLE_RE.sub("", decoded)):
+            return None
     if decoded.isascii():
         decoded = decoded.lower()
-    elif _DEFAULT_IGNORABLE_RE.search(decoded):
-        return None
     else:
         try:
             decoded = _idna_encode(decoded)[0]
         except UnicodeError:
             return None
-    if "%" in decoded or NOT_REG_NAME.search(decoded):
+    if "%" in decoded or _NOT_WHATWG_DOMAIN_RE.search(decoded):
         return None
     return _whatwg_numeric_host(decoded)
+
+
+def _uts46_not_ignored(host: str) -> re.Match[str] | None:
+    """Find a default-ignorable code point that UTS #46 does not ignore.
+
+    UTS #46 maps the code points with the "ignored" status, like the soft
+    hyphen U+00AD or the zero width space U+200B, to nothing, and WHATWG
+    domain to ASCII drops them. Others, like the zero width joiner U+200D or
+    the bidi controls, are kept or disallowed. The status comes from the
+    UTS #46 table of the ``idna`` package. None means that every
+    default-ignorable code point of the host is ignored.
+    """
+    for match in _DEFAULT_IGNORABLE_RE.finditer(host):
+        try:
+            if idna.uts46_remap(match.group(), std3_rules=False) == "":
+                continue
+        except UnicodeError:
+            pass
+        return match
+    return None
 
 
 @lru_cache(_DEFAULT_ENCODE_SIZE)
@@ -3022,10 +3835,12 @@ def _encode_host(
 
     Next to the encoded host, return the host WHATWG sees for a special
     scheme, which is the encoded host itself unless the host is
-    percent-encoded (see _whatwg_decoded_host) or ends in a number (see
-    _whatwg_numeric_host), and a flag that tells if IDNA2008
-    could not encode the host, which RFC 3986 mode rejects. Both are
-    computed here so that the checks are cached with the encoding.
+    percent-encoded (see _whatwg_decoded_host), ends in a number (see
+    _whatwg_numeric_host) or is an IPv6 address not written compressed, and
+    a flag that tells if RFC 3986 mode rejects the host: IDNA2008 could not
+    encode it, or it has a character that a WHATWG domain can have and an
+    RFC 3986 reg-name cannot, like "{". Both are computed here so that the
+    checks are cached with the encoding.
     """
     # If the host ends with a digit or contains a colon, its likely
     # an IP address.
@@ -3076,7 +3891,12 @@ def _encode_host(
             # LRU to keep the cache size small
             host = ip.compressed
             if ip.version == 6:
+                # RFC 3986 keeps an IPv6 address as written, lowercased per
+                # section 6.2.2.1; WHATWG serializes it compressed, which is
+                # the WHATWG host here, see _whatwg_special_host().
                 host = f"[{host}{sep}{zone}]" if sep else f"[{host}]"
+                if (written := raw_ip.lower()) != ip.compressed:
+                    return f"[{written}{sep}{zone}]", host, False
             elif sep:
                 # WHATWG has no zone identifiers: "%" after an IPv4 address
                 # is percent-encoding in the host.
@@ -3096,33 +3916,64 @@ def _encode_host(
             if host[end] != "]" or IP_FUTURE_RE.fullmatch(host, 1, end) is None:
                 raise ValueError(f"IPvFuture address is invalid: {host!r}")
             return host, None, False
+        not_rfc = False
         if validate_host and (invalid := NOT_REG_NAME.search(host)):
-            value, pos, extra = invalid.group(), invalid.start(), ""
-            if value == "@" or (value == ":" and "@" in host[pos:]):
-                # this looks like an authority string
-                extra = (
-                    ", if the value includes a username or password, "
-                    "use 'authority' instead of 'host'"
-                )
-            raise ValueError(
-                f"Host {host!r} cannot contain {value!r} (at position {pos}){extra}"
-            ) from None
+            if invalid := _NOT_WHATWG_DOMAIN_RE.search(host, invalid.start()):
+                value, pos, extra = invalid.group(), invalid.start(), ""
+                if value == "@" or (value == ":" and "@" in host[pos:]):
+                    # this looks like an authority string
+                    extra = (
+                        ", if the value includes a username or password, "
+                        "use 'authority' instead of 'host'"
+                    )
+                raise ValueError(
+                    f"Host {host!r} cannot contain {value!r} (at position {pos}){extra}"
+                ) from None
+            # The WHATWG URL Standard keeps '"', "`", "{" and "}" in a
+            # domain, RFC 3986 rejects them, see _rfc_host_error().
+            not_rfc = True
         if "%" in host:
-            return host, _whatwg_decoded_host(host), False
-        return host, host and _whatwg_numeric_host(host), False
+            return host, _whatwg_decoded_host(host), not_rfc
+        return host, host and _whatwg_numeric_host(host), not_rfc
 
     # IDNA/UTS-46 mapping silently deletes default-ignorable code points, which
-    # would turn e.g. ``e<ZWSP>vil.com`` into ``evil.com``, a different host
-    # than the string the caller supplied. Reject them on every path (this runs
-    # regardless of ``validate_host`` since the plain ``URL(str)`` constructor
-    # encodes with ``validate_host=False``) so the parsed host cannot diverge
-    # from the input, matching idna/httpx/urllib3.
+    # turns e.g. ``e<ZWSP>vil.com`` into ``evil.com``, a different host than
+    # the string the caller supplied. The WHATWG URL Standard does exactly
+    # that: domain to ASCII drops the code points UTS #46 ignores. They are
+    # dropped here and the flag tells RFC 3986 mode to reject the host, see
+    # _rfc_host_error(). Any other default-ignorable code point is rejected
+    # on every path (this runs regardless of ``validate_host`` since the
+    # plain ``URL(str)`` constructor encodes with ``validate_host=False``), as
+    # are the hosts with nothing left once they are dropped and the hosts
+    # with ":", an IPv6 address that WHATWG parses as written. The host left
+    # is checked for forbidden characters whatever ``validate_host`` says,
+    # as a non-ASCII host is below, unless it is percent-encoded: WHATWG
+    # checks it once decoded, see _whatwg_decoded_host(). WHATWG
+    # percent-decodes before domain to ASCII, so "%" followed by a dropped
+    # code point does not start an escape: such a host is rejected for any
+    # scheme, as WHATWG rejects the "%" left, and the WHATWG host is decoded
+    # from the host as written.
     if invalid := _DEFAULT_IGNORABLE_RE.search(host):
+        if ":" not in host:
+            if (not_ignored := _uts46_not_ignored(host)) is not None:
+                invalid = not_ignored
+            elif stripped := _DEFAULT_IGNORABLE_RE.sub("", host):
+                if "%" not in stripped:
+                    return *_encode_host(stripped, True)[:2], True
+                decoded = unquote_to_bytes(host).decode("utf-8", "replace")
+                if "%" in decoded:
+                    raise ValueError(
+                        f"Host {host!r} is not a valid host once percent-decoded"
+                    )
+                encoded, _, _ = _encode_host(
+                    stripped, validate_host, reject_empty_zone=reject_empty_zone
+                )
+                return encoded, _whatwg_decoded_host(host), True
         raise ValueError(
             f"Host {host!r} cannot contain {invalid.group()!r} "
             f"(at position {invalid.start()})"
         ) from None
-    encoded, idna2003 = _idna_encode(host)
+    encoded, not_rfc = _idna_encode(host)
     # IDNA uses NFKC equivalence, so normalization can expand a non-ascii
     # character into an ASCII delimiter (e.g. the fullwidth solidus U+FF0F
     # becomes '/'). split_url's _check_netloc screens '/?#@:%' but not '[',
@@ -3133,16 +3984,18 @@ def _encode_host(
     # ignores validate_host) so the parsed host cannot diverge from what the
     # serialized URL means.
     if invalid := NOT_REG_NAME.search(encoded):
-        raise ValueError(
-            f"Host {host!r} cannot contain {invalid.group()!r} "
-            f"after IDNA normalization to {encoded!r}"
-        ) from None
+        if invalid := _NOT_WHATWG_DOMAIN_RE.search(encoded, invalid.start()):
+            raise ValueError(
+                f"Host {host!r} cannot contain {invalid.group()!r} "
+                f"after IDNA normalization to {encoded!r}"
+            ) from None
+        not_rfc = True
     # The host can be percent-encoded next to the non-ASCII code points, or
     # IDNA can map a code point to "%", like the fullwidth percent sign
     # U+FF05, which WHATWG then rejects.
     if "%" in encoded:
-        return encoded, _whatwg_decoded_host(host), idna2003
-    return encoded, _whatwg_numeric_host(encoded), idna2003
+        return encoded, _whatwg_decoded_host(host), not_rfc
+    return encoded, _whatwg_numeric_host(encoded), not_rfc
 
 
 @rewrite_module

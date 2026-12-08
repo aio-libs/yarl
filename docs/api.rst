@@ -177,6 +177,28 @@ reference to a base for :meth:`URL.join` and is printed without ``//``.
    authority for these schemes too; previously it rejected an empty host
    only next to userinfo or a port.
 
+The same applies to :meth:`URL.join`. A reference with an empty authority,
+such as ``///a/b``, against a base with one of these schemes takes the host
+after the slashes in WHATWG mode, as the WHATWG URL Standard does, and is
+rejected in RFC 3986 mode, where the result would have an empty host. A
+reference without an authority, such as ``http:``, is rejected in WHATWG mode
+against a base with another scheme.
+
+.. doctest::
+
+   >>> URL('http://example.com/x').join(URL('///a/b'))
+   URL('http://a/b')
+   >>> URL('http://example.com/x', mode='rfc').join(URL('///a/b', mode='rfc'))
+   Traceback (most recent call last):
+     ...
+   ValueError: Invalid URL: joining '///a/b' gives an empty host, which the http scheme does not allow
+
+.. versionchanged:: 1.26
+
+   ``URL('http://example.com/x').join(URL('///a/b'))`` kept the host of the
+   base in both modes, giving ``http://example.com/a/b``, and
+   ``URL('https://example.com/').join(URL('http:'))`` gave ``http:``.
+
 In WHATWG mode, leading and trailing C0 control characters and spaces are
 stripped, and tabs and newlines are removed, as the WHATWG URL Standard does
 and as :rfc:`3986#appendix-C` recommends for user-typed URIs; RFC 3986 mode
@@ -197,7 +219,11 @@ URLs of the ``http``, ``https``, ``ws``, ``wss``, ``ftp`` and ``file``
 schemes, as the WHATWG URL Standard does for special URLs. A relative URL
 keeps it until :meth:`URL.join` joins it with such a URL, so that ``\/a``
 cannot replace the host of another base. Other schemes, the query and the
-fragment keep it, percent-encoded.
+fragment keep it as written, as the WHATWG URL Standard does, and so do
+:meth:`URL.with_query`, :meth:`URL.with_fragment` and the other methods that
+build a query or a fragment from decoded values. Methods that build a path
+from decoded values encode it as ``%5C``, which every scheme reads as a
+backslash.
 RFC 3986 has no backslash in its grammar, so RFC 3986 mode rejects a URL
 string that contains one:
 
@@ -205,6 +231,8 @@ string that contains one:
 
    >>> URL('http://example.com\\path\\file')
    URL('http://example.com/path/file')
+   >>> URL('sc://example.com/a\\b?c\\d')
+   URL('sc://example.com/a\\b?c\\d')
    >>> URL('http://example.com\\path', mode='rfc')
    Traceback (most recent call last):
      ...
@@ -215,13 +243,128 @@ string that contains one:
    A backslash is read as a slash in WHATWG mode; previously it was rejected
    in the authority and percent-encoded elsewhere.
 
+   Outside the path of a special URL a backslash is kept as written in
+   WHATWG mode; previously it was encoded as ``%5C``.
+
+In WHATWG mode a ``%`` that does not start a percent-encoded octet is kept
+as written in the path, the query and the fragment of a parsed URL string,
+as the WHATWG URL Standard does; :attr:`URL.path` and the other decoded
+attributes keep it too. :meth:`URL.build`, :meth:`URL.with_path` and the
+other methods that take decoded components still encode a ``%`` as ``%25``
+in both modes, since there it is a percent sign. RFC 3986 mode rejects such
+a URL string:
+
+.. doctest::
+
+   >>> URL('http://example.com/100%?a=%zz')
+   URL('http://example.com/100%?a=%zz')
+   >>> URL('http://example.com/100%?a=%zz').path
+   '/100%'
+   >>> URL('http://example.com/').with_path('/100%')
+   URL('http://example.com/100%25')
+
+.. versionchanged:: 1.26
+
+   A ``%`` that does not start a percent-encoded octet is kept in WHATWG
+   mode; previously it was encoded as ``%25``.
+
+WHATWG mode keeps the characters that RFC 3986 does not allow and the
+percent-encode set of the WHATWG URL Standard for the component does not
+have: ``[``, ``]`` and ``|`` in the path, ``[``, ``]``, ``^``, ``|``, ``{``,
+``}`` and the backtick in the query, and ``#``, ``[``, ``]``, ``^``, ``|``, ``{`` and
+``}`` in the fragment. Their percent-encoded octets stay encoded, and
+:meth:`URL.with_query`, :meth:`URL.with_fragment` and the other methods that
+build a query or a fragment from decoded values keep them too; methods that
+build a path from decoded values still encode them. RFC 3986 mode rejects
+them in a URL string and encodes them when :meth:`URL.join` or a change of
+mode moves them from a WHATWG mode URL:
+
+.. doctest::
+
+   >>> URL('http://example.com/a[1]?b[]=^{}#c#d')
+   URL('http://example.com/a[1]?b[]=^{}#c#d')
+   >>> URL('http://example.com/').with_query({'b[]': '1'})
+   URL('http://example.com/?b[]=1')
+   >>> URL(URL('http://example.com/a[1]?b[]=1'), mode='rfc')
+   URL('http://example.com/a%5B1%5D?b%5B%5D=1', mode='rfc')
+
+.. versionchanged:: 1.26
+
+   These characters are kept as written in WHATWG mode; previously they
+   were encoded.
+
+The path of a URL whose scheme is not special, which has no authority and
+whose path does not start with ``/``, such as ``sc:a b`` or ``mailto:a@b``, is
+an *opaque path* in WHATWG mode. As the WHATWG URL Standard does, it also
+keeps a space and ``"``, ``<``, ``>``, ``^``, ``{``, ``}`` and the backtick as
+written, except that a space right before ``?`` or ``#`` is written as
+``%20``; removing the query or the fragment keeps the path as it is. Methods
+that build a path from decoded values still encode them, and RFC 3986 mode
+rejects them:
+
+.. doctest::
+
+   >>> URL('sc:a b  ?q')
+   URL('sc:a b %20?q')
+   >>> URL('sc:a b  ?q').with_query(None)
+   URL('sc:a b %20')
+   >>> URL(URL('sc:a b'), mode='rfc')
+   URL('sc:a%20b', mode='rfc')
+
+.. versionchanged:: 1.26
+
+   The opaque path keeps these characters as written in WHATWG mode;
+   previously they were encoded.
+
+In WHATWG mode the host of a URL whose scheme is not special is an *opaque
+host*, as the WHATWG URL Standard parses it: it is neither lowercased nor
+encoded with IDNA, its control and non-ASCII characters are percent-encoded
+as UTF-8, and only NUL, tab, line feed, carriage return, space and
+``#/:<>?@[\]^|`` are rejected, so ``"``, ``{`` and a ``%`` that does not
+start a percent-encoded octet are allowed.
+:attr:`URL.host` decodes the non-ASCII characters. An IPv6 address in
+brackets is parsed as usual. RFC 3986 mode, the special schemes and a
+relative URL encode the host as a domain, and so does
+:meth:`URL.with_scheme` when it moves an opaque host to a special scheme,
+which raises :exc:`ValueError` for a host that is not a valid domain.
+
+.. doctest::
+
+   >>> URL('sc://Ñ.Example/')
+   URL('sc://%C3%91.Example/')
+   >>> URL('sc://Ñ.Example/').host
+   'Ñ.Example'
+   >>> URL('sc://Ñ.Example/', mode='rfc')
+   URL('sc://xn--ida.example/', mode='rfc')
+   >>> URL('sc://Ñ.Example/').with_scheme('http')
+   URL('http://xn--ida.example/')
+
+A URL whose scheme is not special keeps an empty path in both modes, also
+before a query or a fragment, as both standards write it: ``sc://h?q`` is
+not ``sc://h/?q``. A special URL and a relative URL get the path ``/``.
+:attr:`URL.path` is ``/`` for all of them, and an empty path still compares
+equal to ``/``.
+
+.. doctest::
+
+   >>> URL('sc://h?q'), URL('http://h?q')
+   (URL('sc://h?q'), URL('http://h/?q'))
+
+.. versionchanged:: 1.26
+
+   The host of a URL whose scheme is not special is an opaque host in WHATWG
+   mode; previously it was lowercased and encoded with IDNA, and ``"`` or a
+   lone ``%`` in it were rejected. An empty path before a query or a fragment
+   was written as ``/`` for every scheme.
+
 RFC 3986 mode takes IRIs (:rfc:`3987`): non-ASCII characters are
 percent-encoded as UTF-8, and a non-ASCII host is encoded with IDNA2008.
 Any other character outside the grammar of the two RFCs makes the URL
 string invalid, where WHATWG mode percent-encodes or removes it: a space,
 ``"``, ``<``, ``>``, ``^``, a backtick, ``{``, ``|``, ``}``, a control
 character, ``[`` or ``]`` outside an IP-literal host, a second ``#``, a
-``%`` that does not start a percent-encoded octet, a code point that
+``%`` that does not start a percent-encoded octet (WHATWG mode keeps it as
+written, see above), a code point that
 :rfc:`3987` excludes (such as ``U+FFFF``, a C1 control, a bidi formatting
 character, or a private-use character outside the query), an invalid scheme,
 and a ``:`` in the first segment of a relative path. Only parsing a string is
@@ -267,7 +410,9 @@ The *host* is validated the same way as by :meth:`URL.build` and
 :meth:`URL.with_host`: a :exc:`ValueError` is raised for a host that is
 neither a valid IP address nor a valid *reg-name* (:rfc:`3986#section-3.2.2`),
 for example one containing a space, a control character or a character that
-turns into a URL delimiter after IDNA normalization. An IPv6 zone
+turns into a URL delimiter after IDNA normalization. The default WHATWG mode
+also accepts ``"``, a backtick, ``{`` and ``}``, which the WHATWG URL Standard
+allows in a domain, so ``http://A{b}/`` is ``http://a{b}/``. An IPv6 zone
 identifier is accepted in both modes only in the :rfc:`6874` form,
 ``%25`` followed by the percent-encoded zone identifier, as in
 ``http://[fe80::1%25eth0]/``; an empty one (``http://[fe80::1%25]/``) is
@@ -308,7 +453,12 @@ segments of its path are removed also when the host is empty:
 ``file:`` is ``file:///`` and ``file://host`` is ``file://host/``, also when
 :meth:`URL.build`, :meth:`URL.with_path`, :attr:`URL.parent` or another
 method makes the URL; as a reference ``file:`` and ``file:?q`` still keep
-the path of a ``file`` base in :meth:`URL.join`. A URL parsed or built with
+the path of a ``file`` base in :meth:`URL.join`. The path is absolute too,
+so ``file:a`` is ``file:///a`` and its :attr:`URL.path` is ``/a``, also
+when :meth:`URL.build` or :meth:`URL.with_scheme` makes the URL; as a
+reference ``file:a`` is still relative to the path of a ``file`` base, as
+in the WHATWG URL Standard, so :meth:`URL.join` gives
+``file://host/dir/a`` for it against ``file://host/dir/page``. A URL parsed or built with
 ``encoded=True`` is kept as it is, so ``URL('file:', encoded=True)`` stays
 ``file://``.
 WHATWG mode also keeps a Windows drive letter in a ``file`` URL, as the
@@ -322,7 +472,7 @@ drive letter replaces the path. :meth:`URL.build`, :meth:`URL.with_path`,
 an ordinary segment and rejects ``|``.
 RFC 3986 mode also rejects an authority with more than one ``@``, since
 userinfo cannot contain ``@`` (WHATWG mode percent-encodes all but the last
-one), and a non-ASCII host that IDNA2008 (:rfc:`5891`) cannot encode, such
+one, see :attr:`URL.raw_user`), and a non-ASCII host that IDNA2008 (:rfc:`5891`) cannot encode, such
 as one with an emoji, which WHATWG mode accepts as UTS #46 does.
 An IPvFuture address (:rfc:`3986#section-3.2.2`), such as ``[v1.x]``, is
 accepted in RFC 3986 mode and keeps its brackets, which are part of the
@@ -348,6 +498,10 @@ host; the WHATWG URL Standard has no IPvFuture, so WHATWG mode rejects it.
    URL('file:///?q')
    >>> URL('file:?q', mode='rfc')
    URL('file:?q', mode='rfc')
+   >>> URL('file:a').path
+   '/a'
+   >>> URL('file://host/dir/page').join(URL('file:a'))
+   URL('file://host/dir/a')
    >>> URL('file:///C|/a/../..')
    URL('file:///C:/')
    >>> URL('file:///C:/a').join(URL('/x'))
@@ -536,10 +690,28 @@ There are two kinds of properties: *decoded* and *encoded* (with
    As for :attr:`URL.user`, an empty *user* is ``''`` in RFC 3986 mode
    and ``None`` in WHATWG mode.
 
+   WHATWG mode encodes the *user* and the *password* with the userinfo
+   percent-encode set of the WHATWG URL Standard: the userinfo goes up to
+   the last ``"@"``, and ``[``, ``]``, ``;``, ``=`` and, for a scheme that
+   is not special, ``\`` in it are percent-encoded, while ``%`` and
+   percent-encoded octets are kept as written. RFC 3986 mode rejects the
+   characters its userinfo cannot have, and keeps ``;`` and ``=``:
+
+   .. doctest::
+
+      >>> URL('http://a;b@example.com').raw_user
+      'a%3Bb'
+      >>> URL('http://a;b@example.com', mode='rfc').raw_user
+      'a;b'
+      >>> URL('http://a[b]:p%c@example.com')
+      URL('http://a%5Bb%5D:p%c@example.com')
+
    .. versionchanged:: 1.26
 
       An empty *user* is ``''`` in RFC 3986 mode, which keeps an empty
       userinfo.
+
+      WHATWG mode encodes the userinfo as the WHATWG URL Standard does.
 
 
 .. attribute:: URL.password
@@ -601,9 +773,26 @@ There are two kinds of properties: *decoded* and *encoded* (with
    Encoded *host* part of URL, ``None`` for relative URLs
    (:ref:`yarl-api-relative-urls`).
 
-   Brackets are stripped for IPv6. Host is converted to lowercase,
-   address is validated and converted to compressed form.
+   Brackets are stripped for IPv6. Host is converted to lowercase and an
+   IPv6 address is validated. WHATWG mode converts the address to the
+   compressed form; RFC 3986 mode keeps it as written, as
+   :rfc:`3986#section-6.2.2` does not compress it, so ``[1:0::]`` and ``[1::]`` are different hosts
+   there.
+
+   .. doctest::
+
+      >>> URL('http://[1:0::]/').host
+      '1::'
+      >>> URL('http://[1:0::]/', mode='rfc').host
+      '1:0::'
+
+   .. versionchanged:: 1.26
+
+      RFC 3986 mode keeps an IPv6 address as written.
+
    An IPvFuture address (RFC 3986 mode only) keeps its brackets.
+   The opaque host of a URL whose scheme is not special keeps its case in
+   WHATWG mode, and only its non-ASCII characters are percent-decoded.
 
    For IPv6 addresses that carry an :rfc:`6874` zone identifier, the
    ``%25`` zone separator is decoded to ``%`` and the zone identifier is
@@ -1418,12 +1607,14 @@ section generates a new :class:`URL` instance.
       >>> URL('http://example.com/path/to?arg#frag').with_name('new')
       URL('http://example.com/path/new')
       >>> URL('http://example.com/path/to').with_name("ім'я")
-      URL('http://example.com/path/%D1%96%D0%BC'%D1%8F')
+      URL("http://example.com/path/%D1%96%D0%BC'%D1%8F")
 
-.. method:: URL.with_suffix(suffix, *, keep_query=False, keep_fragment=False)
+.. method:: URL.with_suffix(suffix="", *, keep_query=False, keep_fragment=False)
 
    Return a new URL with *suffix* (file extension of *name*) replaced and
    cleaned up *query* and *fragment* parts.
+
+   If *suffix* is an empty string (or omitted), the suffix is removed from the URL.
 
    Name is encoded if needed.
 
@@ -1557,6 +1748,28 @@ The path is encoded if needed.
       >>> URL('urn:example:animal').join(URL('#ferret'))
       URL('urn:example:animal#ferret')
 
+   The WHATWG URL Standard resolves nothing but a fragment against a base
+   with an opaque path, that is a URL with a scheme other than ``http``,
+   ``https``, ``ws``, ``wss``, ``ftp`` and ``file``, no authority and a
+   path that does not start with ``/``, such as ``urn:example:animal``.
+   In WHATWG mode any other ``url`` without a scheme raises
+   :exc:`ValueError` against such a base, while RFC 3986 mode merges the
+   paths:
+
+   .. doctest::
+
+      >>> URL('urn:example:animal').join(URL('ferret'))
+      Traceback (most recent call last):
+        ...
+      ValueError: Invalid URL: cannot resolve 'ferret' against 'urn:example:animal', which has an opaque path
+      >>> URL('urn:example:animal', mode='rfc').join(URL('ferret', mode='rfc'))
+      URL('urn:ferret', mode='rfc')
+
+   .. versionchanged:: 1.26
+
+      In WHATWG mode, resolving a ``url`` other than a fragment against a
+      base with an opaque path raises :exc:`ValueError`.
+
    In WHATWG mode, a ``url`` with the same scheme as the base but without
    ``//``, like ``http:page.html``, is resolved as a relative reference,
    which :rfc:`3986#section-5.4.2` permits and the WHATWG URL Standard
@@ -1612,9 +1825,28 @@ bad for memorizing by humans.
       >>> url.human_repr()
       'http://εμπορικόσήμα.eu/這裡'
 
+   In the query, a name without ``=`` and an empty pair are kept,
+   ``=``, ``;`` and their escapes are written as in the URL, and ``+``
+   is shown as a space. A space at either end of the result is written
+   as in the URL, since parsing strips spaces there:
+
+   .. doctest::
+
+      >>> URL('http://h/?a&b=1+2&c=x%3Dy+').human_repr()
+      'http://h/?a&b=1 2&c=x%3Dy+'
+
    An IPv6 zone identifier is written percent-encoded, as in
    ``str(url)``, since parsing does not accept a bare ``%`` zone
    separator.
+
+   In the path, the escapes of ``/``, ``:``, ``@`` and the other
+   reserved characters that a path can hold as written stay encoded,
+   since decoding them would give a different URL:
+
+   .. doctest::
+
+      >>> URL('http://h/%D1%88/a%2Fb%3Ac').human_repr()
+      'http://h/ш/a%2Fb%3Ac'
 
 .. _yarl-api-default-ports:
 
@@ -1676,11 +1908,7 @@ Query parsing
    :param max_fields: the maximum number of fields to accept, or ``None``
                       for no limit. Fields are counted the same way as
                       the *max_num_fields* argument of
-                      :func:`urllib.parse.parse_qsl`. An empty query
-                      string returns an empty list on every Python
-                      version, even when *max_fields* is ``0``;
-                      :func:`urllib.parse.parse_qsl` raises
-                      :exc:`ValueError` for that case on Python 3.10 only.
+                      :func:`urllib.parse.parse_qsl`.
 
    :param str encoding: the encoding used to decode percent-encoded
                         sequences.

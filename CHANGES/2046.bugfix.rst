@@ -1,0 +1,10 @@
+Kept the characters that the WHATWG URL Standard does not percent-encode as
+written in WHATWG mode: ``[``, ``]`` and ``|`` in the path, ``[``, ``]``,
+``^``, ``|``, ``{``, ``}`` and the backtick in the query, and ``#``, ``[``,
+``]``, ``^``, ``|``, ``{`` and ``}`` in the fragment. They were
+percent-encoded before, and their percent-encoded forms now stay encoded.
+Methods that build a query or a fragment keep them too, and methods that
+build a path still encode them. A URL that :meth:`~yarl.URL.join` or a change
+of mode moves into RFC 3986 mode gets them encoded, as it does for a backslash
+in the query and the fragment, which was kept as written before
+-- by :user:`asvetlov`.

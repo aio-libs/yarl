@@ -1898,6 +1898,17 @@ def test_with_suffix_empty() -> None:
     url = URL("http://example.com/path/to").with_suffix("")
     assert str(url) == "http://example.com/path/to"
 
+    url_with_suffix = URL("http://example.com/path/to.html").with_suffix("")
+    assert str(url_with_suffix) == "http://example.com/path/to"
+
+
+def test_with_suffix_default_empty() -> None:
+    url = URL("http://example.com/path/to.html").with_suffix()
+    assert str(url) == "http://example.com/path/to"
+
+    url_no_suffix = URL("http://example.com/path/to").with_suffix()
+    assert str(url_no_suffix) == "http://example.com/path/to"
+
 
 def test_with_suffix_non_ascii() -> None:
     url = URL("http://example.com/path").with_suffix(".шлях")
@@ -2303,19 +2314,68 @@ def test_join_drops_base_fragment(reference: str, expected: str) -> None:
     ("base", "reference", "expected"),
     [
         ("mailto:user@example.com", "#frag", "mailto:user@example.com#frag"),
-        ("urn:isbn:0451450523", "?q", "urn:isbn:0451450523?q"),
         ("foo://host/a/b", "c", "foo://host/a/c"),
         ("foo://host/a/b", "//other/c", "foo://other/c"),
-        ("foo:a/b", "../c", "foo:c"),
-        ("foo:", "c", "foo:c"),
+        ("foo:/a/b", "../c", "foo:/c"),
         ("foo://host/a", "foo:b", "foo:b"),
         ("foo://host/a", "bar:b", "bar:b"),
+        ("foo:a", "foo:b", "foo:b"),
     ],
 )
 def test_join_scheme_outside_uses_relative(
     base: str, reference: str, expected: str
 ) -> None:
     assert str(URL(base).join(URL(reference))) == expected
+
+
+OPAQUE_PATH_JOINS = [
+    ("urn:isbn:0451450523", "?q", "urn:isbn:0451450523?q"),
+    ("foo:a/b", "../c", "foo:/c"),
+    ("foo:", "c", "foo:c"),
+    ("sc:sd", "i", "sc:i"),
+    ("sc:sd/sd", "i", "sc:sd/i"),
+    ("sc:sd", "../i", "sc:i"),
+    ("sc:sd/sd", "../i", "sc:/i"),
+    ("sc:sd", "/i", "sc:/i"),
+    ("sc:sd/sd", "/i", "sc:/i"),
+    ("sc:sd", "?i", "sc:sd?i"),
+    ("sc:sd/sd", "?i", "sc:sd/sd?i"),
+    ("sc:sd", "?#x", "sc:sd?#x"),
+    ("sc:sd", "//h/p", "sc://h/p"),
+    ("sc:sd", "", "sc:sd"),
+    ("a:", "test-a-colon.html", "a:test-a-colon.html"),
+    ("a:b", "test-a-colon-b.html", "a:test-a-colon-b.html"),
+]
+
+
+@pytest.mark.parametrize(("base", "reference", "expected"), OPAQUE_PATH_JOINS)
+def test_join_opaque_path_base_rfc(base: str, reference: str, expected: str) -> None:
+    joined = URL(base, mode="rfc").join(URL(reference, mode="rfc"))
+    assert str(joined) == expected
+
+
+@pytest.mark.parametrize(("base", "reference", "expected"), OPAQUE_PATH_JOINS)
+def test_join_opaque_path_base_whatwg(base: str, reference: str, expected: str) -> None:
+    # WHATWG resolves only a fragment against a base with an opaque path.
+    with pytest.raises(ValueError, match="opaque path"):
+        URL(base).join(URL(reference))
+
+
+@pytest.mark.parametrize(
+    ("base", "reference", "expected"),
+    [
+        ("mailto:user@example.com", "#frag", "mailto:user@example.com#frag"),
+        ("sc:sd", "#x", "sc:sd#x"),
+        ("sc:sd?q", "#", "sc:sd?q#"),
+        ("a:", "#x", "a:#x"),
+    ],
+)
+@pytest.mark.parametrize("mode", [Mode.WHATWG, Mode.RFC])
+def test_join_opaque_path_base_fragment(
+    base: str, reference: str, expected: str, mode: Mode
+) -> None:
+    joined = URL(base, mode=mode).join(URL(reference, mode=mode))
+    assert str(joined) == expected
 
 
 @pytest.mark.parametrize(
@@ -2510,6 +2570,14 @@ def test_split_result_encoded() -> None:
     assert str(url) == "http://example.com/path?qs#frag"
 
 
+@pytest.mark.parametrize(("reference", "expected"), [("?", "/path?"), ("#", "/path#")])
+def test_split_result_encoded_empty_component(reference: str, expected: str) -> None:
+    # An encoded path without a leading "/" gets one after the authority,
+    # also when an empty query or fragment is present.
+    url = URL(SplitResult("http", "example.com", "path", "", ""), encoded=True)
+    assert str(url.join(URL(reference))) == f"http://example.com{expected}"
+
+
 def test_str_encoded() -> None:
     url = URL("http://example.com/path?qs#frag%2F%2D", encoded=True)
     assert str(url) == "http://example.com/path?qs#frag%2F%2D"
@@ -2571,11 +2639,132 @@ def test_human_repr_delimiters() -> None:
         s == "http:// !\"%23$%25&'()*+,-.%2F%3A;<=>%3F%40%5B%5C%5D^_`{|}~"
         ": !\"%23$%25&'()*+,-.%2F%3A;<=>%3F%40%5B%5C%5D^_`{|}~"
         "@хост.домен:8080"
-        "/ !\"%23$%25&'()*+,-./:;<=>%3F@[%5C]^_`{|}~"
+        # The path builder encodes "[", "]" and "|", which WHATWG mode
+        # would keep as written, so they stay encoded.
+        "/ !\"%23$%25&'()*+,-./:;<=>%3F@%5B%5C%5D^_`{%7C}~"
         "? !\"%23$%25%26'()*%2B,-./:%3B<%3D>?@[\\]^_`{|}~"
         "= !\"%23$%25%26'()*%2B,-./:%3B<%3D>?@[\\]^_`{|}~"
         "# !\"#$%25&'()*+,-./:;<=>?@[\\]^_`{|}~"
     )
+
+
+@pytest.mark.parametrize("mode", [Mode.WHATWG, Mode.RFC])
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("?hi", "?hi"),
+        ("?a", "?a"),
+        ("?a=&b", "?a=&b"),
+        ("?=b", "?=b"),
+        ("?&&", "?&&"),
+        ("?a=1&&b=%2F", "?a=1&&b=/"),
+        ("?&a", "?&a"),
+        ("?a&", "?a&"),
+        ("?a;b=c", "?a;b=c"),
+        ("?a=b=c", "?a=b=c"),
+        ("?a==", "?a=="),
+        ("?a=b;c", "?a=b;c"),
+        ("?%3D=%3B&a%3Bb=c%3Dd", "?%3D=%3B&a%3Bb=c%3Dd"),
+        ("?a=b=%2F;c", "?a=b=/;c"),
+    ],
+)
+def test_human_repr_query_as_written(query: str, expected: str, mode: Mode) -> None:
+    url = URL(f"http://h/{query}", mode=mode)
+    assert url.human_repr() == f"http://h/{expected}"
+    assert URL(url.human_repr(), mode=mode) == url
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("http://h/?a+", "http://h/?a+"),
+        ("http://h/?+", "http://h/?+"),
+        ("http://h/?a=b+%20", "http://h/?a=b+%20"),
+        ("http://h/?a+b+", "http://h/?a b+"),
+        ("http://h/?a+#f", "http://h/?a #f"),
+        ("http://h/a%20", "http://h/a%20"),
+        ("http://h/a+%20", "http://h/a+%20"),
+        ("http://h/#a%20%20", "http://h/#a%20%20"),
+        ("sc:a%20", "sc:a%20"),
+        ("%20a%20", "%20a%20"),
+        ("%20+%20a", "%20+ a"),
+    ],
+)
+def test_human_repr_edge_spaces(url: str, expected: str) -> None:
+    # The parser strips the spaces around a URL string, so they stay encoded.
+    parsed = URL(url)
+    assert parsed.human_repr() == expected
+    assert URL(parsed.human_repr()) == parsed
+
+
+@pytest.mark.parametrize("mode", [Mode.WHATWG, Mode.RFC])
+@pytest.mark.parametrize(
+    "escape",
+    [
+        "%21",
+        "%24",
+        "%26",
+        "%27",
+        "%28",
+        "%29",
+        "%2A",
+        "%2B",
+        "%2C",
+        "%2F",
+        "%3A",
+        "%3B",
+        "%3D",
+        "%40",
+    ],
+)
+@pytest.mark.parametrize(
+    "template",
+    [
+        "http://h/a{}b",
+        "http://h/{}b",
+        "http://h/a{}b/c?q=1#f",
+        "foo://h/a{}b",
+        "foo:/a{}b",
+        "foo:a{}b",
+        "foo:{}b",
+        "file:///a{}b",
+        "/a{}b",
+        "/{}b",
+        "a{}b",
+        "{}b",
+    ],
+)
+def test_human_repr_path_reserved_escape(
+    template: str, escape: str, mode: Mode
+) -> None:
+    # The decoded character would be a delimiter or a different spelling,
+    # so the escape stays encoded.
+    url = URL(template.format(escape), mode=mode)
+    assert url.human_repr() == str(url)
+    assert URL(url.human_repr(), mode=mode) == url
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("http://h/a%3Ab", "http://h/a%3Ab"),
+        ("http://h/a%2Fb", "http://h/a%2Fb"),
+        ("http://h/%D1%88%2F%41:", "http://h/ш%2FA:"),
+    ],
+)
+def test_human_repr_path_reserved_escape_decodes_others(
+    url: str, expected: str
+) -> None:
+    parsed = URL(url)
+    assert parsed.human_repr() == expected
+    assert URL(parsed.human_repr()) == parsed
+
+
+def test_human_repr_path_reserved_escape_lowercase() -> None:
+    # encoded=True keeps the case of an escape.
+    url = URL("http://h/a%2fb%3a", encoded=True)
+    assert url.human_repr() == "http://h/a%2fb%3a"
+    assert URL(url.human_repr(), encoded=True) == url
 
 
 def test_human_repr_non_printable() -> None:
@@ -2866,11 +3055,13 @@ def test_url_with_fullwidth_percent_rejected(percent_char: str) -> None:
 def test_url_host_with_default_ignorable_rejected(ignorable: str) -> None:
     """Default-ignorable code points are stripped by IDNA, so reject them.
 
-    Otherwise ``URL("http://e<ZWSP>vil.com").host`` would collapse to
-    ``evil.com``, a different host than the string the caller validated.
+    Otherwise ``URL("http://e<ZWSP>vil.com", mode="rfc").host`` would
+    collapse to ``evil.com``, a different host than the string the caller
+    validated. WHATWG mode drops the ones UTS #46 ignores, as the WHATWG URL
+    Standard does, see test_url_whatwg_ignored_host.py.
     """
-    with pytest.raises(ValueError, match="cannot contain"):
-        URL(f"http://e{ignorable}vil.com/")
+    with pytest.raises(ValueError, match="cannot contain|do not allow"):
+        URL(f"http://e{ignorable}vil.com/", mode="rfc")
 
 
 @pytest.mark.parametrize(

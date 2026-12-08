@@ -15,7 +15,7 @@ from collections.abc import Callable
 
 import pytest
 
-from yarl import URL
+from yarl import URL, Mode
 from yarl._path import normalize_path, remove_dot_segments
 
 
@@ -118,7 +118,6 @@ VALID = [
     pytest.param("http://example.com/!$&'()*+,;=:@", id="3.3-pchar-sub-delims"),
     pytest.param("http://example.com/?a/b?c", id="3.4-query-slash-question"),
     pytest.param("http://example.com/#a/b?c", id="3.5-fragment-slash-question"),
-    pytest.param("http://!$&'()*+,;=@example.com/", id="3.2.1-userinfo-sub-delims"),
     pytest.param(
         "http://%C3%A9.example/",
         id="3.2.2-reg-name-pct",
@@ -173,6 +172,14 @@ def test_numeric_reg_name_round_trips(url: str) -> None:
     assert str(URL(url, mode="rfc")) == url
 
 
+# Section 3.2.1: the userinfo can have every sub-delim, WHATWG
+# percent-encodes ";" and "=" in it.
+def test_userinfo_sub_delims_round_trip_rfc_mode() -> None:
+    url = "http://!$&'()*+,;=@example.com/"
+    assert str(URL(url, mode="rfc")) == url
+    assert str(URL(url)) == "http://!$&'()*+,%3B%3D@example.com/"
+
+
 # Section 3.2.2: an IPvFuture literal, which WHATWG does not have, keeps its
 # brackets; without them it would be a reg-name.
 def test_ipvfuture_round_trips_rfc_mode() -> None:
@@ -211,7 +218,10 @@ def test_invalid_reference_rejected(url: str) -> None:
 
 
 # Section 2.1: WHATWG mode percent-encodes characters outside the URI
-# grammar; RFC 3986 mode rejects them, see tests/test_url_rfc_grammar.py.
+# grammar, but keeps those that the percent-encode set of the component does
+# not have, as WHATWG does: "[", "]" and "|" in the path, "\\", "^", "{"
+# and "}" too in the query and the fragment, and backtick in the query. RFC
+# 3986 mode rejects them, see tests/test_url_rfc_grammar.py.
 @pytest.mark.parametrize(
     ("url", "expected"),
     [
@@ -219,15 +229,15 @@ def test_invalid_reference_rejected(url: str) -> None:
         # No "\\" in the path: WHATWG mode reads it as "/".
         (
             'http://example.com/"<>^`{|}[]',
-            "http://example.com/%22%3C%3E%5E%60%7B%7C%7D%5B%5D",
+            "http://example.com/%22%3C%3E%5E%60%7B|%7D[]",
         ),
         (
             'http://example.com/?"<>\\^`{|}[]',
-            "http://example.com/?%22%3C%3E%5C%5E%60%7B%7C%7D%5B%5D",
+            "http://example.com/?%22%3C%3E\\^`{|}[]",
         ),
         (
             'http://example.com/#"<>\\^`{|}[]',
-            "http://example.com/#%22%3C%3E%5C%5E%60%7B%7C%7D%5B%5D",
+            "http://example.com/#%22%3C%3E\\^%60{|}[]",
         ),
         ("http://example.com/\u00e9", "http://example.com/%C3%A9"),
     ],
@@ -261,21 +271,29 @@ PCT_TEMPLATES = {
 
 
 # Sections 2.3 and 6.2.2.2: percent-encoded unreserved characters are
-# equivalent to the characters themselves and should be decoded.
+# equivalent to the characters themselves and should be decoded. WHATWG mode
+# keeps the userinfo as written, as WHATWG does, see
+# test_url_userinfo_encoding.py.
+@pytest.mark.parametrize("mode", ["whatwg", "rfc"])
 @pytest.mark.parametrize("component", PCT_TEMPLATES)
-def test_unreserved_percent_encoding_decoded(component: str) -> None:
+def test_unreserved_percent_encoding_decoded(component: str, mode: Mode) -> None:
     template = PCT_TEMPLATES[component]
-    assert str(URL(template.format("%41%7a%30%2d%2E%5f%7E"))) == template.format(
-        "Az0-._~"
-    )
+    encoded = "%41%7a%30%2d%2E%5f%7E"
+    url = URL(template.format(encoded), mode=mode)
+    kept = component == "user" and mode == "whatwg"
+    assert str(url) == template.format(encoded if kept else "Az0-._~")
 
 
 # Sections 2.1 and 6.2.2.1: hex digits of percent-encodings are
 # case-insensitive and should be normalized to uppercase.
+@pytest.mark.parametrize("mode", ["whatwg", "rfc"])
 @pytest.mark.parametrize("component", PCT_TEMPLATES)
-def test_percent_encoding_uppercased(component: str) -> None:
+def test_percent_encoding_uppercased(component: str, mode: Mode) -> None:
     template = PCT_TEMPLATES[component]
-    assert str(URL(template.format("%c3%a9%5b"))) == template.format("%C3%A9%5B")
+    encoded = "%c3%a9%5b"
+    url = URL(template.format(encoded), mode=mode)
+    kept = component == "user" and mode == "whatwg"
+    assert str(url) == template.format(encoded if kept else "%C3%A9%5B")
 
 
 # Sections 2.2 and 6.2.2.2: a percent-encoded reserved character is not
@@ -283,7 +301,7 @@ def test_percent_encoding_uppercased(component: str) -> None:
 RESERVED = ":/?#[]@!$&'()*+,;="
 # Reserved characters that yarl decodes in each component.
 RESERVED_DECODED = {
-    "user": "!$&'()*+,;=",
+    "user": "",
     "path": "",
     "query": ":/?@!$'()*,",
     "fragment": ":/?@!$&'()*+,;=",
@@ -537,10 +555,13 @@ def test_join_target_components(base: str, reference: str, expected: str) -> Non
         ("foo:/a/b", "c", "foo:/a/c"),
         ("foo:a/b", "c", "foo:a/c"),
         ("urn:example:a", "#f", "urn:example:a#f"),
+        ("sc:sd/sd", "../i", "sc:/i"),
+        ("sc:sd/sd?", "../i", "sc:/i"),
     ],
 )
 def test_join_scheme_independent(base: str, reference: str, expected: str) -> None:
-    assert str(URL(base).join(URL(reference))) == expected
+    joined = URL(base, mode="rfc").join(URL(reference, mode="rfc"))
+    assert str(joined) == expected
 
 
 # Section 6.2: equivalent URIs after syntax-based and scheme-based

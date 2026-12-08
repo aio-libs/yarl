@@ -1,0 +1,12 @@
+Gave a file URL with a rootless path the absolute path that WHATWG mode
+writes for it, so that ``URL("file:a")``, ``URL.build(scheme="file",
+path="a")`` and ``URL("sc:a").with_scheme("file")`` have the path ``/a`` and
+are equal to ``URL("file:///a")``, their string form. Their paths were kept
+rootless before, so these URLs compared unequal to their string forms.
+:meth:`~yarl.URL.with_scheme` also removes the dot segments of an absolute
+path moved to the file scheme, as in ``URL("sc:/a/..")``.
+:meth:`~yarl.URL.join` still reads ``file:a`` as a path relative to a file
+base, also when built or moved to the file scheme, and now keeps the host
+of the base for a drive letter reference with dot segments, such as
+``C|/x/..``, as it does for ``C|``
+-- by :user:`asvetlov`.

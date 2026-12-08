@@ -1,0 +1,6 @@
+Kept the escapes of reserved characters in the path of
+:meth:`~yarl.URL.human_repr` encoded, so that the URL it gives is the same
+URL: ``http://h/a%2Fb`` and ``http://h/a%3Ab`` were written as
+``http://h/a/b`` and ``http://h/a:b``, which are different URLs. Other
+escapes in the path are still decoded
+-- by :user:`asvetlov`.

@@ -158,6 +158,20 @@ def test_repr() -> None:
     assert repr(rfc_url) == "URL('http://example.com/', mode='rfc')"
 
 
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        (URL("non-special:a'b"), """URL("non-special:a'b")"""),
+        (URL("http://h/a'b?c'd#e'f"), """URL("http://h/a'b?c'd#e'f")"""),
+        (URL("sc:a'b", mode="rfc"), """URL("sc:a'b", mode='rfc')"""),
+        (URL("sc:/a\\'b"), """URL("sc:/a\\\\'b")"""),
+    ],
+)
+def test_repr_quote(url: URL, expected: str) -> None:
+    assert repr(url) == expected
+    assert eval(repr(url)) == url  # noqa: S307
+
+
 @pytest.mark.parametrize("mode", [RFC, WHATWG])
 def test_pickle_round_trip(mode: Mode) -> None:
     url = URL("http://example.com/path?a=1#frag", mode=mode)

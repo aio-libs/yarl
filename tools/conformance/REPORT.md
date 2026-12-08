@@ -39,17 +39,17 @@ The goal is that every case is in one of the first two sections: where the stand
 | Outcome | Cases |
 |---|---|
 | RFC 3986+3987, WHATWG and yarl in both modes agree | 469 |
-| yarl follows each standard in its mode | 318 |
+| yarl follows each standard in its mode | 406 |
 | yarl differs, RFC 3986+3987 and WHATWG agree | 0 |
-| WHATWG mode differs from WHATWG, RFC mode follows RFC 3986+3987 | 79 |
-| RFC mode differs from RFC 3986+3987, WHATWG mode follows WHATWG | 21 |
-| Both modes differ from their standard | 9 |
+| WHATWG mode differs from WHATWG, RFC mode follows RFC 3986+3987 | 7 |
+| RFC mode differs from RFC 3986+3987, WHATWG mode follows WHATWG | 14 |
+| Both modes differ from their standard | 0 |
 | Total | 896 |
 
 | Pair | Disagreements |
 |---|---|
-| yarl WHATWG mode vs WHATWG | 88 |
-| yarl RFC mode vs RFC 3986+3987 | 30 |
+| yarl WHATWG mode vs WHATWG | 7 |
+| yarl RFC mode vs RFC 3986+3987 | 14 |
 | WHATWG vs RFC 3986+3987 | 427 |
 
 ## yarl differs, RFC 3986+3987 and WHATWG agree (0)
@@ -59,185 +59,178 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | Input | Base | yarl WHATWG mode | WHATWG | yarl RFC mode | RFC 3986+3987 |
 |---|---|---|---|---|---|
 
-## WHATWG mode differs from WHATWG, RFC mode follows RFC 3986+3987 (79)
+## WHATWG mode differs from WHATWG, RFC mode follows RFC 3986+3987 (7)
 
 | Category | Cases |
 |---|---|
-| characters outside the RFC 3986+3987 grammar | 43 |
-| other | 11 |
-| non-ASCII or percent-encoded host | 8 |
-| tab or newline inside the input | 6 |
-| empty host | 4 |
-| special scheme without an authority | 2 |
-| Windows drive letter | 2 |
-| IP-literal host | 2 |
+| characters outside the RFC 3986+3987 grammar | 4 |
 | leading or trailing C0 control or space | 1 |
+| special scheme without an authority | 1 |
+| other | 1 |
 
 | Category | Input | Base | yarl WHATWG mode | WHATWG | yarl RFC mode | RFC 3986+3987 |
 |---|---|---|---|---|---|---|
-| characters outside the RFC 3986+3987 grammar | `lolscheme:x x#x x` | *none* | `lolscheme:x%20x#x%20x` | `lolscheme:x x#x%20x` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `#\` | `http://example.org/foo/bar` | `http://example.org/foo/bar#%5C` | `http://example.org/foo/bar#\` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `http://&a:foo(b]c@d:2/` | `http://example.org/foo/bar` | *failure* | `http://&a:foo(b%5Dc@d:2/` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `http://foo/path;a??e#f#g` | `http://example.org/foo/bar` | `http://foo/path;a??e#f%23g` | `http://foo/path;a??e#f#g` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `[61:24:74]:98` | `http://example.org/foo/bar` | `http://example.org/foo/%5B61:24:74%5D:98` | `http://example.org/foo/[61:24:74]:98` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `http://example.com/foo/%2e%2` | *none* | `http://example.com/foo/.%252` | `http://example.com/foo/%2e%2` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `http://example.com/foo%` | *none* | `http://example.com/foo%25` | `http://example.com/foo%` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `http://example.com/foo%2` | *none* | `http://example.com/foo%252` | `http://example.com/foo%2` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `http://example.com/foo%2zbar` | *none* | `http://example.com/foo%252zbar` | `http://example.com/foo%2zbar` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `http://example.com/foo%2Â©zbar` | *none* | `http://example.com/foo%252%C3%82%C2%A9zbar` | `http://example.com/foo%2%C3%82%C2%A9zbar` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `non-special:opaque  ?hi` | *none* | `non-special:opaque%20%20?hi` | `non-special:opaque %20?hi` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `non-special:opaque  #hi` | *none* | `non-special:opaque%20%20#hi` | `non-special:opaque %20#hi` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `non-special:opaque  x?hi` | *none* | `non-special:opaque%20%20x?hi` | `non-special:opaque  x?hi` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `non-special:opaque  x#hi` | *none* | `non-special:opaque%20%20x#hi` | `non-special:opaque  x#hi` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `` http://`{}:`{}@h/`{}?`{} `` | `http://doesnotmatter/` | `http://%60%7B%7D:%60%7B%7D@h/%60%7B%7D?%60%7B%7D` | `` http://%60%7B%7D:%60%7B%7D@h/%60%7B%7D?`{} `` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `sc:\../` | *none* | `sc:%5C../` | `sc:\../` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `wow:%NBD` | *none* | `wow:%25NBD` | `wow:%NBD` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `wow:%1G` | *none* | `wow:%251G` | `wow:%1G` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `` http://!"$&'()*+,-.;=_`{}~/ `` | *none* | *failure* | `` http://!"$&'()*+,-.;=_`{}~/ `` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `http://example.org/test?%GH` | *none* | `http://example.org/test?%25GH` | `http://example.org/test?%GH` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `http://example.org/test?a#%GH` | *none* | `http://example.org/test?a#%25GH` | `http://example.org/test?a#%GH` | *failure* | *failure* |
 | characters outside the RFC 3986+3987 grammar | `10.0.0.7:8080/foo.html` | `file:///some/dir/bar.html` | `10.0.0.7:8080/foo.html` | `file:///some/dir/10.0.0.7:8080/foo.html` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `` non-special:cannot-be-a-base-url-!"$%&'()*+,-.;<=>@[\]^_`{\|}~@/ `` | *none* | `non-special:cannot-be-a-base-url-!%22$%25&'()*+,-.;%3C=%3E@%5B%5C%5D%5E_%60%7B%7C%7D~@/` | `` non-special:cannot-be-a-base-url-!"$%&'()*+,-.;<=>@[\]^_`{\|}~@/ `` | *failure* | *failure* |
 | characters outside the RFC 3986+3987 grammar | `"https://www.example.com/path{\x7fpath.html?query'\x7f=query#fragment<\x7ffragment"` | *none* | `https://www.example.com/path%7B%7Fpath.html?query'%7F=query#fragment%3C%7Ffragment` | `https://www.example.com/path%7B%7Fpath.html?query%27%7F=query#fragment%3C%7Ffragment` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'https://user:pass[\x7f@foo/bar'` | `http://example.org` | *failure* | `https://user:pass%5B%7F@foo/bar` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `` wss:// !"$%&'()*+,-.;<=>@[]^_`{\|}~@host/ `` | *none* | *failure* | `wss://%20!%22$%&'()*+,-.%3B%3C%3D%3E%40%5B%5D%5E_%60%7B%7C%7D~@host/` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `` wss://joe: !"$%&'()*+,-.:;<=>@[]^_`{\|}~@host/ `` | *none* | *failure* | `wss://joe:%20!%22$%&'()*+,-.%3A%3B%3C%3D%3E%40%5B%5D%5E_%60%7B%7C%7D~@host/` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `` wss://!"$&'()*+,-.;=_`{}~/ `` | *none* | *failure* | `` wss://!"$&'()*+,-.;=_`{}~/ `` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `` foo://host/ !"$%&'()*+,-./:;<=>@[\]^_`{\|}~ `` | *none* | `foo://host/%20!%22$%25&'()*+,-./:;%3C=%3E@%5B%5C%5D%5E_%60%7B%7C%7D~` | `foo://host/%20!%22$%&'()*+,-./:;%3C=%3E@[\]%5E_%60%7B\|%7D~` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `` wss://host/ !"$%&'()*+,-./:;<=>@[\]^_`{\|}~ `` | *none* | `wss://host/%20!%22$%25&'()*+,-./:;%3C=%3E@%5B/%5D%5E_%60%7B%7C%7D~` | `wss://host/%20!%22$%&'()*+,-./:;%3C=%3E@[/]%5E_%60%7B\|%7D~` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `` foo://host/dir/? !"$%&'()*+,-./:;<=>?@[\]^_`{\|}~ `` | *none* | `foo://host/dir/?+!%22$%25&'()*+,-./:;%3C=%3E?@%5B%5C%5D%5E_%60%7B%7C%7D~` | `` foo://host/dir/?%20!%22$%&'()*+,-./:;%3C=%3E?@[\]^_`{\|}~ `` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `` wss://host/dir/? !"$%&'()*+,-./:;<=>?@[\]^_`{\|}~ `` | *none* | `wss://host/dir/?+!%22$%25&'()*+,-./:;%3C=%3E?@%5B%5C%5D%5E_%60%7B%7C%7D~` | `` wss://host/dir/?%20!%22$%&%27()*+,-./:;%3C=%3E?@[\]^_`{\|}~ `` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `` foo://host/dir/# !"#$%&'()*+,-./:;<=>?@[\]^_`{\|}~ `` | *none* | `foo://host/dir/#%20!%22%23$%25&'()*+,-./:;%3C=%3E?@%5B%5C%5D%5E_%60%7B%7C%7D~` | `foo://host/dir/#%20!%22#$%&'()*+,-./:;%3C=%3E?@[\]^_%60{\|}~` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `` wss://host/dir/# !"#$%&'()*+,-./:;<=>?@[\]^_`{\|}~ `` | *none* | `wss://host/dir/#%20!%22%23$%25&'()*+,-./:;%3C=%3E?@%5B%5C%5D%5E_%60%7B%7C%7D~` | `wss://host/dir/#%20!%22#$%&'()*+,-./:;%3C=%3E?@[\]^_%60{\|}~` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `non-special:\\opaque` | *none* | `non-special:%5C%5Copaque` | `non-special:\\opaque` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `non-special:\\opaque/path` | *none* | `non-special:%5C%5Copaque/path` | `non-special:\\opaque/path` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `non-special:\\opaque\path` | *none* | `non-special:%5C%5Copaque%5Cpath` | `non-special:\\opaque\path` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `non-special:\/opaque` | *none* | `non-special:%5C/opaque` | `non-special:\/opaque` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `non-special:/\path` | *none* | `non-special:/%5Cpath` | `non-special:/\path` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `non-special://host/a\b` | *none* | `non-special://host/a%5Cb` | `non-special://host/a\b` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `\a` | `foo://foo/a` | `foo://foo/%5Ca` | `foo://foo/\a` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `\/a` | `foo://foo/a` | `foo://foo/%5C/a` | `foo://foo/\/a` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `\\a` | `foo://foo/a` | `foo://foo/%5C%5Ca` | `foo://foo/\\a` | *failure* | *failure* |
-| other | `http://host/?'` | *none* | `http://host/?'` | `http://host/?%27` | `http://host/?'` | `http://host/?'` |
-| other | `i` | `sc:sd` | `sc:i` | *failure* | `sc:i` | `sc:i` |
-| other | `i` | `sc:sd/sd` | `sc:sd/i` | *failure* | `sc:sd/i` | `sc:sd/i` |
-| other | `../i` | `sc:sd` | `sc:i` | *failure* | `sc:i` | `sc:i` |
-| other | `/i` | `sc:sd` | `sc:/i` | *failure* | `sc:/i` | `sc:/i` |
-| other | `/i` | `sc:sd/sd` | `sc:/i` | *failure* | `sc:/i` | `sc:/i` |
-| other | `?i` | `sc:sd` | `sc:sd?i` | *failure* | `sc:sd?i` | `sc:sd?i` |
-| other | `?i` | `sc:sd/sd` | `sc:sd/sd?i` | *failure* | `sc:sd/sd?i` | `sc:sd/sd?i` |
-| other | `x` | `sc://ñ` | `sc://xn--ida/x` | `sc://%C3%B1/x` | `sc://xn--ida/x` | `sc://xn--ida/x` |
-| other | `test-a-colon.html` | `a:` | `a:test-a-colon.html` | *failure* | `a:test-a-colon.html` | `a:test-a-colon.html` |
-| other | `test-a-colon-b.html` | `a:b` | `a:test-a-colon-b.html` | *failure* | `a:test-a-colon-b.html` | `a:test-a-colon-b.html` |
-| non-ASCII or percent-encoded host | `sc://faß.ExAmPlE/` | *none* | `sc://xn--fa-hia.example/` | `sc://fa%C3%9F.ExAmPlE/` | `sc://xn--fa-hia.example/` | `sc://xn--fa-hia.example/` |
-| non-ASCII or percent-encoded host | `sc://ñ.test/` | *none* | `sc://xn--ida.test/` | `sc://%C3%B1.test/` | `sc://xn--ida.test/` | `sc://xn--ida.test/` |
-| non-ASCII or percent-encoded host | `sc://%/` | *none* | *failure* | `sc://%/` | *failure* | *failure* |
-| non-ASCII or percent-encoded host | `` 'sc://\x01\x02\x03\x04\x05\x06\x07\x08\x0b\x0c\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f\x7f!"$%&\'()*+,-.;=_`{}~/' `` | *none* | *failure* | `` sc://%01%02%03%04%05%06%07%08%0B%0C%0E%0F%10%11%12%13%14%15%16%17%18%19%1A%1B%1C%1D%1E%1F%7F!"$%&'()*+,-.;=_`{}~/ `` | *failure* | *failure* |
-| non-ASCII or percent-encoded host | `sc://ñ` | *none* | `sc://xn--ida` | `sc://%C3%B1` | `sc://xn--ida` | `sc://xn--ida` |
-| non-ASCII or percent-encoded host | `file://a%C2%ADb/p` | *none* | *failure* | `file://ab/p` | `file://a%c2%adb/p` | `file://a%C2%ADb/p` |
-| non-ASCII or percent-encoded host | `` foo://!"$%&'()*+,-.;=_`{}~/ `` | *none* | *failure* | `` foo://!"$%&'()*+,-.;=_`{}~/ `` | *failure* | *failure* |
-| non-ASCII or percent-encoded host | `https://a%C2%ADb/` | *none* | *failure* | `https://ab/` | `https://a%c2%adb/` | `https://a%C2%ADb/` |
-| tab or newline inside the input | `'a:\t foo.com'` | `http://example.org/foo/bar` | `a:%20foo.com` | `a: foo.com` | *failure* | *failure* |
-| tab or newline inside the input | `'non-special:opaque \t\t  \t#hi'` | *none* | `non-special:opaque%20%20%20#hi` | `non-special:opaque  %20#hi` | *failure* | *failure* |
-| tab or newline inside the input | `'non-special:opaque \t\t  #hi'` | *none* | `non-special:opaque%20%20%20#hi` | `non-special:opaque  %20#hi` | *failure* | *failure* |
-| tab or newline inside the input | `'non-special:opaque\t\t  \r #hi'` | *none* | `non-special:opaque%20%20%20#hi` | `non-special:opaque  %20#hi` | *failure* | *failure* |
-| tab or newline inside the input | `` 'data:text/plain,test#\x00\x01\t\n\r\x1f !"#$%&\'()*+,-./09:;<=>?@AZ[\\]^_`az{\|}~\x7f\x80\x81Éé' `` | *none* | `data:text/plain,test#%00%01%1F%20!%22%23$%25&'()*+,-./09:;%3C=%3E?@AZ%5B%5C%5D%5E_%60az%7B%7C%7D~%7F%C2%80%C2%81%C3%89%C3%A9` | `data:text/plain,test#%00%01%1F%20!%22#$%&'()*+,-./09:;%3C=%3E?@AZ[\]^_%60az{\|}~%7F%C2%80%C2%81%C3%89%C3%A9` | *failure* | *failure* |
-| tab or newline inside the input | `` 'about:blank#\x00\x01\t\n\r\x1f !"#$%&\'()*+,-./09:;<=>?@AZ[\\]^_`az{\|}~\x7f\x80\x81Éé' `` | *none* | `about:blank#%00%01%1F%20!%22%23$%25&'()*+,-./09:;%3C=%3E?@AZ%5B%5C%5D%5E_%60az%7B%7C%7D~%7F%C2%80%C2%81%C3%89%C3%A9` | `about:blank#%00%01%1F%20!%22#$%&'()*+,-./09:;%3C=%3E?@AZ[\]^_%60az{\|}~%7F%C2%80%C2%81%C3%89%C3%A9` | *failure* | *failure* |
-| empty host | `file:///w\|m` | *none* | `file:///w%7Cm` | `file:///w\|m` | *failure* | *failure* |
-| empty host | `file:///w\|\|m` | *none* | `file:///w%7C%7Cm` | `file:///w\|\|m` | *failure* | *failure* |
-| empty host | `///\//\//test` | `http://example.org/` | `http://example.org///////test` | `http://test/` | *failure* | *failure* |
-| empty host | `/\/\//example.org/../path` | `http://example.org/` | `http://example.org////path` | `http://example.org/path` | *failure* | *failure* |
-| special scheme without an authority | `http:[61:27]/:foo` | `http://example.org/foo/bar` | *failure* | `http://example.org/foo/[61:27]/:foo` | *failure* | *failure* |
-| special scheme without an authority | `http:` | `https://example.org/foo/bar` | `http:` | *failure* | `http:` | `http:` |
-| Windows drive letter | `file:C\|\|/m/` | *none* | `file:///C%7C%7C/m/` | `file:///C\|\|/m/` | *failure* | *failure* |
-| Windows drive letter | `C\|a` | `file://host/dir/file` | `file://host/dir/C%7Ca` | `file://host/dir/C\|a` | *failure* | *failure* |
-| IP-literal host | `` foo:// !"$%&'()*+,-.;<=>@[\]^_`{\|}~@host/ `` | *none* | *failure* | `foo://%20!%22$%&'()*+,-.%3B%3C%3D%3E%40%5B%5C%5D%5E_%60%7B%7C%7D~@host/` | *failure* | *failure* |
-| IP-literal host | `` foo://joe: !"$%&'()*+,-.:;<=>@[\]^_`{\|}~@host/ `` | *none* | *failure* | `foo://joe:%20!%22$%&'()*+,-.%3A%3B%3C%3D%3E%40%5B%5C%5D%5E_%60%7B%7C%7D~@host/` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `` foo://host/dir/? !"$%&'()*+,-./:;<=>?@[\]^_`{\|}~ `` | *none* | `` foo://host/dir/?+!%22$%&'()*+,-./:;%3C=%3E?@[\]^_`{\|}~ `` | `` foo://host/dir/?%20!%22$%&'()*+,-./:;%3C=%3E?@[\]^_`{\|}~ `` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `` wss://host/dir/? !"$%&'()*+,-./:;<=>?@[\]^_`{\|}~ `` | *none* | `` wss://host/dir/?+!%22$%&'()*+,-./:;%3C=%3E?@[\]^_`{\|}~ `` | `` wss://host/dir/?%20!%22$%&%27()*+,-./:;%3C=%3E?@[\]^_`{\|}~ `` | *failure* | *failure* |
 | leading or trailing C0 control or space | `http://f:21/ b ? d # e ` | `http://example.org/foo/bar` | `http://f:21/%20b%20?+d+#%20e` | `http://f:21/%20b%20?%20d%20#%20e` | *failure* | *failure* |
+| special scheme without an authority | `http:[61:27]/:foo` | `http://example.org/foo/bar` | *failure* | `http://example.org/foo/[61:27]/:foo` | *failure* | *failure* |
+| other | `http://host/?'` | *none* | `http://host/?'` | `http://host/?%27` | `http://host/?'` | `http://host/?'` |
 
-## RFC mode differs from RFC 3986+3987, WHATWG mode follows WHATWG (21)
+## RFC mode differs from RFC 3986+3987, WHATWG mode follows WHATWG (14)
 
 | Category | Cases |
 |---|---|
-| non-ASCII or percent-encoded host | 6 |
-| IP-literal host | 5 |
+| non-ASCII or percent-encoded host | 8 |
 | other | 4 |
-| empty host | 4 |
 | non-special scheme | 1 |
 | numeric host that is not a dotted quad | 1 |
 
 | Category | Input | Base | yarl WHATWG mode | WHATWG | yarl RFC mode | RFC 3986+3987 |
 |---|---|---|---|---|---|---|
 | non-ASCII or percent-encoded host | `'http://GOO\xa0\u3000goo.com'` | `http://other.com/` | *failure* | *failure* | *failure* | `http://GOO%C2%A0%E3%80%80goo.com` |
+| non-ASCII or percent-encoded host | `'http://GOO\u200b\u2060\ufeffgoo.com'` | `http://other.com/` | `http://googoo.com` | `http://googoo.com/` | *failure* | `http://GOO%E2%80%8B%E2%81%A0%EF%BB%BFgoo.com` |
 | non-ASCII or percent-encoded host | `http://％４１.com` | `http://other.com/` | *failure* | *failure* | *failure* | `http://%EF%BC%85%EF%BC%94%EF%BC%91.com` |
 | non-ASCII or percent-encoded host | `http://％００.com` | `http://other.com/` | *failure* | *failure* | *failure* | `http://%EF%BC%85%EF%BC%90%EF%BC%90.com` |
+| non-ASCII or percent-encoded host | `'file://a\xadb/p'` | *none* | `file://ab/p` | `file://ab/p` | *failure* | `file://a%C2%ADb/p` |
 | non-ASCII or percent-encoded host | `file://loC𝐀𝐋𝐇𝐨𝐬𝐭/usr/bin` | *none* | `file:///usr/bin` | `file:///usr/bin` | `file://localhost/usr/bin` | `file://loC%F0%9D%90%80%F0%9D%90%8B%F0%9D%90%87%F0%9D%90%A8%F0%9D%90%AC%F0%9D%90%AD/usr/bin` |
 | non-ASCII or percent-encoded host | `'file://\xad/p'` | *none* | *failure* | *failure* | *failure* | `file://%C2%AD/p` |
 | non-ASCII or percent-encoded host | `'https://\xad/'` | *none* | *failure* | *failure* | *failure* | `https://%C2%AD/` |
-| IP-literal host | `http://[::127.0.0.1]` | `http://example.org/foo/bar` | `http://[::7f00:1]` | `http://[::7f00:1]/` | `http://[::7f00:1]` | `http://[::127.0.0.1]` |
-| IP-literal host | `http://[0:0:0:0:0:0:13.1.68.3]` | `http://example.org/foo/bar` | `http://[::d01:4403]` | `http://[::d01:4403]/` | `http://[::d01:4403]` | `http://[0:0:0:0:0:0:13.1.68.3]` |
-| IP-literal host | `http://[1:0::]` | `http://example.net/` | `http://[1::]` | `http://[1::]/` | `http://[1::]` | `http://[1:0::]` |
-| IP-literal host | `non-special://[1:2:0:0:5:0:0:0]/` | *none* | `non-special://[1:2:0:0:5::]/` | `non-special://[1:2:0:0:5::]/` | `non-special://[1:2:0:0:5::]/` | `non-special://[1:2:0:0:5:0:0:0]/` |
-| IP-literal host | `non-special://[1:2:0:0:0:0:0:3]/` | *none* | `non-special://[1:2::3]/` | `non-special://[1:2::3]/` | `non-special://[1:2::3]/` | `non-special://[1:2:0:0:0:0:0:3]/` |
 | other | `http://f:999999/c` | `http://example.org/foo/bar` | *failure* | *failure* | *failure* | `http://f:999999/c` |
 | other | `http://f:4294967377/c` | `http://example.org/` | *failure* | *failure* | *failure* | `http://f:4294967377/c` |
 | other | `http://f:18446744073709551697/c` | `http://example.org/` | *failure* | *failure* | *failure* | `http://f:18446744073709551697/c` |
 | other | `http://f:340282366920938463463374607431768211537/c` | `http://example.org/` | *failure* | *failure* | *failure* | `http://f:340282366920938463463374607431768211537/c` |
-| empty host | `///example.org/../path` | `http://example.org/` | `http://example.org/path` | `http://example.org/path` | `http://example.org/path` | *failure* |
-| empty host | `///example.org/../../` | `http://example.org/` | `http://example.org/` | `http://example.org/` | `http://example.org/` | *failure* |
-| empty host | `///example.org/../path/../../` | `http://example.org/` | `http://example.org/` | `http://example.org/` | `http://example.org/` | *failure* |
-| empty host | `///example.org/../path/../../path` | `http://example.org/` | `http://example.org/path` | `http://example.org/path` | `http://example.org/path` | *failure* |
 | non-special scheme | `non-special://f:999999/c` | `http://example.org/foo/bar` | *failure* | *failure* | *failure* | `non-special://f:999999/c` |
 | numeric host that is not a dotted quad | `http://💩.123/` | *none* | *failure* | *failure* | *failure* | `http://%F0%9F%92%A9.123/` |
 
-## Both modes differ from their standard (9)
+## Both modes differ from their standard (0)
 
 | Category | Cases |
 |---|---|
-| non-ASCII or percent-encoded host | 4 |
-| other | 3 |
-| empty host | 2 |
 
 | Category | Input | Base | yarl WHATWG mode | WHATWG | yarl RFC mode | RFC 3986+3987 |
 |---|---|---|---|---|---|---|
-| non-ASCII or percent-encoded host | `'http://GOO\u200b\u2060\ufeffgoo.com'` | `http://other.com/` | *failure* | `http://googoo.com/` | *failure* | `http://GOO%E2%80%8B%E2%81%A0%EF%BB%BFgoo.com` |
-| non-ASCII or percent-encoded host | `sc://ñ?x` | *none* | `sc://xn--ida/?x` | `sc://%C3%B1?x` | `sc://xn--ida/?x` | `sc://xn--ida?x` |
-| non-ASCII or percent-encoded host | `sc://ñ#x` | *none* | `sc://xn--ida/#x` | `sc://%C3%B1#x` | `sc://xn--ida/#x` | `sc://xn--ida#x` |
-| non-ASCII or percent-encoded host | `'file://a\xadb/p'` | *none* | *failure* | `file://ab/p` | *failure* | `file://a%C2%ADb/p` |
-| other | `../i` | `sc:sd/sd` | `sc:i` | *failure* | `sc:i` | `sc:/i` |
-| other | `#x` | `sc://ñ` | `sc://xn--ida/#x` | `sc://%C3%B1#x` | `sc://xn--ida/#x` | `sc://xn--ida#x` |
-| other | `?x` | `sc://ñ` | `sc://xn--ida/?x` | `sc://%C3%B1?x` | `sc://xn--ida/?x` | `sc://xn--ida?x` |
-| empty host | `///test` | `http://example.org/` | `http://example.org/test` | `http://test/` | `http://example.org/test` | *failure* |
-| empty host | `///example.org/path` | `http://example.org/` | `http://example.org/example.org/path` | `http://example.org/path` | `http://example.org/example.org/path` | *failure* |
 
-## yarl follows each standard in its mode (318)
+## yarl follows each standard in its mode (406)
 
 | Category | Cases |
 |---|---|
-| non-ASCII or percent-encoded host | 67 |
-| special scheme without an authority | 54 |
-| characters outside the RFC 3986+3987 grammar | 48 |
+| characters outside the RFC 3986+3987 grammar | 87 |
+| non-ASCII or percent-encoded host | 77 |
+| special scheme without an authority | 55 |
 | numeric host that is not a dotted quad | 36 |
-| Windows drive letter | 26 |
-| other | 22 |
-| empty host | 20 |
-| tab or newline inside the input | 12 |
+| other | 35 |
+| empty host | 30 |
+| Windows drive letter | 28 |
+| tab or newline inside the input | 18 |
 | backslash read as a slash | 11 |
 | file host that WHATWG rewrites | 10 |
+| IP-literal host | 7 |
 | leading or trailing C0 control or space | 6 |
 | empty file path | 4 |
 | non-special scheme | 2 |
 
 | Category | Input | Base | yarl WHATWG mode | WHATWG | yarl RFC mode | RFC 3986+3987 |
 |---|---|---|---|---|---|---|
+| characters outside the RFC 3986+3987 grammar | `lolscheme:x x#x x` | *none* | `lolscheme:x x#x%20x` | `lolscheme:x x#x%20x` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `:foo.com/` | `http://example.org/foo/bar` | `http://example.org/foo/:foo.com/` | `http://example.org/foo/:foo.com/` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `:foo.com\` | `http://example.org/foo/bar` | `http://example.org/foo/:foo.com/` | `http://example.org/foo/:foo.com/` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `:` | `http://example.org/foo/bar` | `http://example.org/foo/:` | `http://example.org/foo/:` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `:a` | `http://example.org/foo/bar` | `http://example.org/foo/:a` | `http://example.org/foo/:a` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `:/` | `http://example.org/foo/bar` | `http://example.org/foo/:/` | `http://example.org/foo/:/` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `:\` | `http://example.org/foo/bar` | `http://example.org/foo/:/` | `http://example.org/foo/:/` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `:#` | `http://example.org/foo/bar` | `http://example.org/foo/:#` | `http://example.org/foo/:#` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `#\` | `http://example.org/foo/bar` | `http://example.org/foo/bar#\` | `http://example.org/foo/bar#\` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `:23` | `http://example.org/foo/bar` | `http://example.org/foo/:23` | `http://example.org/foo/:23` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `::` | `http://example.org/foo/bar` | `http://example.org/foo/::` | `http://example.org/foo/::` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `::23` | `http://example.org/foo/bar` | `http://example.org/foo/::23` | `http://example.org/foo/::23` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `http://&a:foo(b]c@d:2/` | `http://example.org/foo/bar` | `http://&a:foo(b%5Dc@d:2/` | `http://&a:foo(b%5Dc@d:2/` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `http://::@c@d:2` | `http://example.org/foo/bar` | `http://:%3A%40c@d:2` | `http://:%3A%40c@d:2/` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `http://foo/path;a??e#f#g` | `http://example.org/foo/bar` | `http://foo/path;a??e#f#g` | `http://foo/path;a??e#f#g` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `[61:24:74]:98` | `http://example.org/foo/bar` | `http://example.org/foo/[61:24:74]:98` | `http://example.org/foo/[61:24:74]:98` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `/a/ /c` | `http://example.org/foo/bar` | `http://example.org/a/%20/c` | `http://example.org/a/%20/c` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `http://example.com/foo/%2e%2` | *none* | `http://example.com/foo/.%2` | `http://example.com/foo/%2e%2` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `http://example.com/foo%` | *none* | `http://example.com/foo%` | `http://example.com/foo%` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `http://example.com/foo%2` | *none* | `http://example.com/foo%2` | `http://example.com/foo%2` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `http://example.com/foo%2zbar` | *none* | `http://example.com/foo%2zbar` | `http://example.com/foo%2zbar` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `http://example.com/foo%2Â©zbar` | *none* | `http://example.com/foo%2%C3%82%C2%A9zbar` | `http://example.com/foo%2%C3%82%C2%A9zbar` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'http://example.com/\u202e/foo/\u202d/bar'` | *none* | `http://example.com/%E2%80%AE/foo/%E2%80%AD/bar` | `http://example.com/%E2%80%AE/foo/%E2%80%AD/bar` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `http://www.google.com/foo?bar=baz# »` | *none* | `http://www.google.com/foo?bar=baz#%20%C2%BB` | `http://www.google.com/foo?bar=baz#%20%C2%BB` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `data:test# »` | *none* | `data:test#%20%C2%BB` | `data:test#%20%C2%BB` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `non-special:opaque  ?hi` | *none* | `non-special:opaque %20?hi` | `non-special:opaque %20?hi` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `non-special:opaque  #hi` | *none* | `non-special:opaque %20#hi` | `non-special:opaque %20#hi` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `non-special:opaque  x?hi` | *none* | `non-special:opaque  x?hi` | `non-special:opaque  x?hi` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `non-special:opaque  x#hi` | *none* | `non-special:opaque  x#hi` | `non-special:opaque  x#hi` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `https://x/�?�#�` | *none* | `https://x/%EF%BF%BD?%EF%BF%BD#%EF%BF%BD` | `https://x/%EF%BF%BD?%EF%BF%BD#%EF%BF%BD` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `https://@test@test@example:800/` | `http://doesnotmatter/` | `https://%40test%40test@example:800/` | `https://%40test%40test@example:800/` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `https://@@@example` | `http://doesnotmatter/` | `https://%40%40@example` | `https://%40%40@example/` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `` http://`{}:`{}@h/`{}?`{} `` | `http://doesnotmatter/` | `` http://%60%7B%7D:%60%7B%7D@h/%60%7B%7D?`{} `` | `` http://%60%7B%7D:%60%7B%7D@h/%60%7B%7D?`{} `` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `sc:\../` | *none* | `sc:\../` | `sc:\../` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `wow:%NBD` | *none* | `wow:%NBD` | `wow:%NBD` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `wow:%1G` | *none* | `wow:%1G` | `wow:%1G` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'wow:\uffff'` | *none* | `wow:%EF%BF%BF` | `wow:%EF%BF%BF` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `` http://!"$&'()*+,-.;=_`{}~/ `` | *none* | `` http://!"$&'()*+,-.;=_`{}~/ `` | `` http://!"$&'()*+,-.;=_`{}~/ `` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'http://foo.bar/baz?qux#foo\x08bar'` | *none* | `http://foo.bar/baz?qux#foo%08bar` | `http://foo.bar/baz?qux#foo%08bar` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `http://foo.bar/baz?qux#foo"bar` | *none* | `http://foo.bar/baz?qux#foo%22bar` | `http://foo.bar/baz?qux#foo%22bar` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `http://foo.bar/baz?qux#foo<bar` | *none* | `http://foo.bar/baz?qux#foo%3Cbar` | `http://foo.bar/baz?qux#foo%3Cbar` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `http://foo.bar/baz?qux#foo>bar` | *none* | `http://foo.bar/baz?qux#foo%3Ebar` | `http://foo.bar/baz?qux#foo%3Ebar` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `` http://foo.bar/baz?qux#foo`bar `` | *none* | `http://foo.bar/baz?qux#foo%60bar` | `http://foo.bar/baz?qux#foo%60bar` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `http://example.org/test?"` | *none* | `http://example.org/test?%22` | `http://example.org/test?%22` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `http://example.org/test?<` | *none* | `http://example.org/test?%3C` | `http://example.org/test?%3C` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `http://example.org/test?>` | *none* | `http://example.org/test?%3E` | `http://example.org/test?%3E` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `http://example.org/test?%GH` | *none* | `http://example.org/test?%GH` | `http://example.org/test?%GH` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `http://example.org/test?a#%GH` | *none* | `http://example.org/test?a#%GH` | `http://example.org/test?a#%GH` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'http://example.org/test?a#b\x00c'` | *none* | `http://example.org/test?a#b%00c` | `http://example.org/test?a#b%00c` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'non-spec://example.org/test?a#b\x00c'` | *none* | `non-spec://example.org/test?a#b%00c` | `non-spec://example.org/test?a#b%00c` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'non-spec:/test?a#b\x00c'` | *none* | `non-spec:/test?a#b%00c` | `non-spec:/test?a#b%00c` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'non-special:cannot-be-a-base-url-\x00\x01\x1f\x1e~\x7f\x80'` | *none* | `non-special:cannot-be-a-base-url-%00%01%1F%1E~%7F%C2%80` | `non-special:cannot-be-a-base-url-%00%01%1F%1E~%7F%C2%80` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `` non-special:cannot-be-a-base-url-!"$%&'()*+,-.;<=>@[\]^_`{\|}~@/ `` | *none* | `` non-special:cannot-be-a-base-url-!"$%&'()*+,-.;<=>@[\]^_`{\|}~@/ `` | `` non-special:cannot-be-a-base-url-!"$%&'()*+,-.;<=>@[\]^_`{\|}~@/ `` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'https://user:pass[\x7f@foo/bar'` | `http://example.org` | `https://user:pass%5B%7F@foo/bar` | `https://user:pass%5B%7F@foo/bar` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `` wss:// !"$%&'()*+,-.;<=>@[]^_`{\|}~@host/ `` | *none* | `wss://%20!%22$%&'()*+,-.%3B%3C%3D%3E%40%5B%5D%5E_%60%7B%7C%7D~@host/` | `wss://%20!%22$%&'()*+,-.%3B%3C%3D%3E%40%5B%5D%5E_%60%7B%7C%7D~@host/` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `` wss://joe: !"$%&'()*+,-.:;<=>@[]^_`{\|}~@host/ `` | *none* | `wss://joe:%20!%22$%&'()*+,-.%3A%3B%3C%3D%3E%40%5B%5D%5E_%60%7B%7C%7D~@host/` | `wss://joe:%20!%22$%&'()*+,-.%3A%3B%3C%3D%3E%40%5B%5D%5E_%60%7B%7C%7D~@host/` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `` wss://!"$&'()*+,-.;=_`{}~/ `` | *none* | `` wss://!"$&'()*+,-.;=_`{}~/ `` | `` wss://!"$&'()*+,-.;=_`{}~/ `` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `` foo://host/ !"$%&'()*+,-./:;<=>@[\]^_`{\|}~ `` | *none* | `foo://host/%20!%22$%&'()*+,-./:;%3C=%3E@[\]%5E_%60%7B\|%7D~` | `foo://host/%20!%22$%&'()*+,-./:;%3C=%3E@[\]%5E_%60%7B\|%7D~` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `` wss://host/ !"$%&'()*+,-./:;<=>@[\]^_`{\|}~ `` | *none* | `wss://host/%20!%22$%&'()*+,-./:;%3C=%3E@[/]%5E_%60%7B\|%7D~` | `wss://host/%20!%22$%&'()*+,-./:;%3C=%3E@[/]%5E_%60%7B\|%7D~` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `` foo://host/dir/# !"#$%&'()*+,-./:;<=>?@[\]^_`{\|}~ `` | *none* | `foo://host/dir/#%20!%22#$%&'()*+,-./:;%3C=%3E?@[\]^_%60{\|}~` | `foo://host/dir/#%20!%22#$%&'()*+,-./:;%3C=%3E?@[\]^_%60{\|}~` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `` wss://host/dir/# !"#$%&'()*+,-./:;<=>?@[\]^_`{\|}~ `` | *none* | `wss://host/dir/#%20!%22#$%&'()*+,-./:;%3C=%3E?@[\]^_%60{\|}~` | `wss://host/dir/#%20!%22#$%&'()*+,-./:;%3C=%3E?@[\]^_%60{\|}~` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'https://x/\x00y'` | *none* | `https://x/%00y` | `https://x/%00y` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'https://x/?\x00y'` | *none* | `https://x/?%00y` | `https://x/?%00y` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'https://x/?#\x00y'` | *none* | `https://x/?#%00y` | `https://x/?#%00y` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'https://x/\uffffy'` | *none* | `https://x/%EF%BF%BFy` | `https://x/%EF%BF%BFy` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'https://x/?\uffffy'` | *none* | `https://x/?%EF%BF%BFy` | `https://x/?%EF%BF%BFy` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'https://x/?#\uffffy'` | *none* | `https://x/?#%EF%BF%BFy` | `https://x/?#%EF%BF%BFy` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'non-special:\x00y'` | *none* | `non-special:%00y` | `non-special:%00y` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'non-special:x/\x00y'` | *none* | `non-special:x/%00y` | `non-special:x/%00y` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'non-special:x/?\x00y'` | *none* | `non-special:x/?%00y` | `non-special:x/?%00y` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'non-special:x/?#\x00y'` | *none* | `non-special:x/?#%00y` | `non-special:x/?#%00y` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'non-special:\uffffy'` | *none* | `non-special:%EF%BF%BFy` | `non-special:%EF%BF%BFy` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'non-special:x/\uffffy'` | *none* | `non-special:x/%EF%BF%BFy` | `non-special:x/%EF%BF%BFy` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'non-special:x/?\uffffy'` | *none* | `non-special:x/?%EF%BF%BFy` | `non-special:x/?%EF%BF%BFy` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `'non-special:x/?#\uffffy'` | *none* | `non-special:x/?#%EF%BF%BFy` | `non-special:x/?#%EF%BF%BFy` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `https://example.com/"quoted"` | *none* | `https://example.com/%22quoted%22` | `https://example.com/%22quoted%22` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `non-special:\\opaque` | *none* | `non-special:\\opaque` | `non-special:\\opaque` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `non-special:\\opaque/path` | *none* | `non-special:\\opaque/path` | `non-special:\\opaque/path` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `non-special:\\opaque\path` | *none* | `non-special:\\opaque\path` | `non-special:\\opaque\path` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `non-special:\/opaque` | *none* | `non-special:\/opaque` | `non-special:\/opaque` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `non-special:/\path` | *none* | `non-special:/\path` | `non-special:/\path` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `non-special://host/a\b` | *none* | `non-special://host/a\b` | `non-special://host/a\b` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `\a` | `foo://foo/a` | `foo://foo/\a` | `foo://foo/\a` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `\/a` | `foo://foo/a` | `foo://foo/\/a` | `foo://foo/\/a` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `\\a` | `foo://foo/a` | `foo://foo/\\a` | `foo://foo/\\a` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `data:text/plain,test#<foo> <bar>` | *none* | `data:text/plain,test#%3Cfoo%3E%20%3Cbar%3E` | `data:text/plain,test#%3Cfoo%3E%20%3Cbar%3E` | *failure* | *failure* |
+| characters outside the RFC 3986+3987 grammar | `about:blank#<foo> <bar>` | *none* | `about:blank#%3Cfoo%3E%20%3Cbar%3E` | `about:blank#%3Cfoo%3E%20%3Cbar%3E` | *failure* | *failure* |
 | non-ASCII or percent-encoded host | `http://%ef%b7%90zyx.com` | `http://other.com/` | *failure* | *failure* | `http://%ef%b7%90zyx.com` | `http://%ef%b7%90zyx.com` |
 | non-ASCII or percent-encoded host | `https://%EF%BF%BD` | *none* | *failure* | *failure* | `https://%ef%bf%bd` | `https://%EF%BF%BD` |
 | non-ASCII or percent-encoded host | `http://%ef%bc%85%ef%bc%94%ef%bc%91.com` | `http://other.com/` | *failure* | *failure* | `http://%ef%bc%85%ef%bc%94%ef%bc%91.com` | `http://%ef%bc%85%ef%bc%94%ef%bc%91.com` |
 | non-ASCII or percent-encoded host | `http://%ef%bc%85%ef%bc%90%ef%bc%90.com` | `http://other.com/` | *failure* | *failure* | `http://%ef%bc%85%ef%bc%90%ef%bc%90.com` | `http://%ef%bc%85%ef%bc%90%ef%bc%90.com` |
+| non-ASCII or percent-encoded host | `sc://faß.ExAmPlE/` | *none* | `sc://fa%C3%9F.ExAmPlE/` | `sc://fa%C3%9F.ExAmPlE/` | `sc://xn--fa-hia.example/` | `sc://xn--fa-hia.example/` |
 | non-ASCII or percent-encoded host | `http://%25` | `http://other.com/` | *failure* | *failure* | `http://%25` | `http://%25` |
 | non-ASCII or percent-encoded host | `http://hello%00` | `http://other.com/` | *failure* | *failure* | `http://hello%00` | `http://hello%00` |
 | non-ASCII or percent-encoded host | `http://%30%78%63%30%2e%30%32%35%30.01%2e` | `http://other.com/` | `http://192.168.0.1` | `http://192.168.0.1/` | `http://%30%78%63%30%2e%30%32%35%30.01%2e` | `http://%30%78%63%30%2e%30%32%35%30.01%2e` |
 | non-ASCII or percent-encoded host | `http://０Ｘｃ０．０２５０．０１` | `http://other.com/` | `http://192.168.0.1` | `http://192.168.0.1/` | `http://0xc0.0250.01` | `http://0xc0.0250.01` |
+| non-ASCII or percent-encoded host | `sc://ñ.test/` | *none* | `sc://%C3%B1.test/` | `sc://%C3%B1.test/` | `sc://xn--ida.test/` | `sc://xn--ida.test/` |
+| non-ASCII or percent-encoded host | `sc://%/` | *none* | `sc://%/` | `sc://%/` | *failure* | *failure* |
 | non-ASCII or percent-encoded host | `http://ho%00st/` | *none* | *failure* | *failure* | `http://ho%00st/` | `http://ho%00st/` |
 | non-ASCII or percent-encoded host | `http://ho%01st/` | *none* | *failure* | *failure* | `http://ho%01st/` | `http://ho%01st/` |
 | non-ASCII or percent-encoded host | `http://ho%02st/` | *none* | *failure* | *failure* | `http://ho%02st/` | `http://ho%02st/` |
@@ -284,6 +277,7 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | non-ASCII or percent-encoded host | `http://ho%5Dst/` | *none* | *failure* | *failure* | `http://ho%5dst/` | `http://ho%5Dst/` |
 | non-ASCII or percent-encoded host | `http://ho%7Cst/` | *none* | *failure* | *failure* | `http://ho%7cst/` | `http://ho%7Cst/` |
 | non-ASCII or percent-encoded host | `http://ho%7Fst/` | *none* | *failure* | *failure* | `http://ho%7fst/` | `http://ho%7Fst/` |
+| non-ASCII or percent-encoded host | `` 'sc://\x01\x02\x03\x04\x05\x06\x07\x08\x0b\x0c\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f\x7f!"$%&\'()*+,-.;=_`{}~/' `` | *none* | `` sc://%01%02%03%04%05%06%07%08%0B%0C%0E%0F%10%11%12%13%14%15%16%17%18%19%1A%1B%1C%1D%1E%1F%7F!"$%&'()*+,-.;=_`{}~/ `` | `` sc://%01%02%03%04%05%06%07%08%0B%0C%0E%0F%10%11%12%13%14%15%16%17%18%19%1A%1B%1C%1D%1E%1F%7F!"$%&'()*+,-.;=_`{}~/ `` | *failure* | *failure* |
 | non-ASCII or percent-encoded host | `ftp://example.com%80/` | *none* | *failure* | *failure* | `ftp://example.com%80/` | `ftp://example.com%80/` |
 | non-ASCII or percent-encoded host | `ftp://example.com%A0/` | *none* | *failure* | *failure* | `ftp://example.com%a0/` | `ftp://example.com%A0/` |
 | non-ASCII or percent-encoded host | `https://example.com%80/` | *none* | *failure* | *failure* | `https://example.com%80/` | `https://example.com%80/` |
@@ -295,7 +289,13 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | non-ASCII or percent-encoded host | `file://C%7C` | *none* | *failure* | *failure* | `file://c%7c` | `file://C%7C` |
 | non-ASCII or percent-encoded host | `file://%43%7C/` | *none* | *failure* | *failure* | `file://%43%7c/` | `file://%43%7C/` |
 | non-ASCII or percent-encoded host | `https://%43%7C/` | *none* | *failure* | *failure* | `https://%43%7c/` | `https://%43%7C/` |
+| non-ASCII or percent-encoded host | `sc://ñ` | *none* | `sc://%C3%B1` | `sc://%C3%B1` | `sc://xn--ida` | `sc://xn--ida` |
+| non-ASCII or percent-encoded host | `sc://ñ?x` | *none* | `sc://%C3%B1?x` | `sc://%C3%B1?x` | `sc://xn--ida?x` | `sc://xn--ida?x` |
+| non-ASCII or percent-encoded host | `sc://ñ#x` | *none* | `sc://%C3%B1#x` | `sc://%C3%B1#x` | `sc://xn--ida#x` | `sc://xn--ida#x` |
+| non-ASCII or percent-encoded host | `file://a%C2%ADb/p` | *none* | `file://ab/p` | `file://ab/p` | `file://a%c2%adb/p` | `file://a%C2%ADb/p` |
 | non-ASCII or percent-encoded host | `file://%C2%AD/p` | *none* | *failure* | *failure* | `file://%c2%ad/p` | `file://%C2%AD/p` |
+| non-ASCII or percent-encoded host | `` foo://!"$%&'()*+,-.;=_`{}~/ `` | *none* | `` foo://!"$%&'()*+,-.;=_`{}~/ `` | `` foo://!"$%&'()*+,-.;=_`{}~/ `` | *failure* | *failure* |
+| non-ASCII or percent-encoded host | `https://a%C2%ADb/` | *none* | `https://ab/` | `https://ab/` | `https://a%c2%adb/` | `https://a%C2%ADb/` |
 | non-ASCII or percent-encoded host | `https://%C2%AD/` | *none* | *failure* | *failure* | `https://%c2%ad/` | `https://%C2%AD/` |
 | special scheme without an authority | `http:foo.com` | `http://example.org/foo/bar` | `http://example.org/foo/foo.com` | `http://example.org/foo/foo.com` | `http:foo.com` | `http:foo.com` |
 | special scheme without an authority | `http::@c:29` | `http://example.org/foo/bar` | `http://example.org/foo/:@c:29` | `http://example.org/foo/:@c:29` | `http::@c:29` | `http::@c:29` |
@@ -346,59 +346,12 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | special scheme without an authority | `file:.` | *none* | `file:///` | `file:///` | `file:` | `file:` |
 | special scheme without an authority | `file:.` | `http://www.example.com/test` | `file:///` | `file:///` | `file:` | `file:` |
 | special scheme without an authority | `http:` | `http://example.org/foo/bar` | `http://example.org/foo/bar` | `http://example.org/foo/bar` | `http:` | `http:` |
+| special scheme without an authority | `http:` | `https://example.org/foo/bar` | *failure* | *failure* | `http:` | `http:` |
 | special scheme without an authority | `file:` | `file:///test?test#test` | `file:///test?test` | `file:///test?test` | `file:` | `file:` |
 | special scheme without an authority | `file:?x` | `file:///test?test#test` | `file:///test?x` | `file:///test?x` | `file:?x` | `file:?x` |
 | special scheme without an authority | `file:#x` | `file:///test?test#test` | `file:///test?test#x` | `file:///test?test#x` | `file:#x` | `file:#x` |
 | special scheme without an authority | `file:.//p` | *none* | `file:////p` | `file:////p` | `file:/p` | `file:/p` |
 | special scheme without an authority | `file:/.//p` | *none* | `file:////p` | `file:////p` | `file:/.//p` | `file://p` |
-| characters outside the RFC 3986+3987 grammar | `:foo.com/` | `http://example.org/foo/bar` | `http://example.org/foo/:foo.com/` | `http://example.org/foo/:foo.com/` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `:foo.com\` | `http://example.org/foo/bar` | `http://example.org/foo/:foo.com/` | `http://example.org/foo/:foo.com/` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `:` | `http://example.org/foo/bar` | `http://example.org/foo/:` | `http://example.org/foo/:` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `:a` | `http://example.org/foo/bar` | `http://example.org/foo/:a` | `http://example.org/foo/:a` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `:/` | `http://example.org/foo/bar` | `http://example.org/foo/:/` | `http://example.org/foo/:/` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `:\` | `http://example.org/foo/bar` | `http://example.org/foo/:/` | `http://example.org/foo/:/` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `:#` | `http://example.org/foo/bar` | `http://example.org/foo/:#` | `http://example.org/foo/:#` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `:23` | `http://example.org/foo/bar` | `http://example.org/foo/:23` | `http://example.org/foo/:23` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `::` | `http://example.org/foo/bar` | `http://example.org/foo/::` | `http://example.org/foo/::` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `::23` | `http://example.org/foo/bar` | `http://example.org/foo/::23` | `http://example.org/foo/::23` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `http://::@c@d:2` | `http://example.org/foo/bar` | `http://:%3A%40c@d:2` | `http://:%3A%40c@d:2/` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `/a/ /c` | `http://example.org/foo/bar` | `http://example.org/a/%20/c` | `http://example.org/a/%20/c` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'http://example.com/\u202e/foo/\u202d/bar'` | *none* | `http://example.com/%E2%80%AE/foo/%E2%80%AD/bar` | `http://example.com/%E2%80%AE/foo/%E2%80%AD/bar` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `http://www.google.com/foo?bar=baz# »` | *none* | `http://www.google.com/foo?bar=baz#%20%C2%BB` | `http://www.google.com/foo?bar=baz#%20%C2%BB` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `data:test# »` | *none* | `data:test#%20%C2%BB` | `data:test#%20%C2%BB` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `https://x/�?�#�` | *none* | `https://x/%EF%BF%BD?%EF%BF%BD#%EF%BF%BD` | `https://x/%EF%BF%BD?%EF%BF%BD#%EF%BF%BD` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `https://@test@test@example:800/` | `http://doesnotmatter/` | `https://%40test%40test@example:800/` | `https://%40test%40test@example:800/` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `https://@@@example` | `http://doesnotmatter/` | `https://%40%40@example` | `https://%40%40@example/` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'wow:\uffff'` | *none* | `wow:%EF%BF%BF` | `wow:%EF%BF%BF` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'http://foo.bar/baz?qux#foo\x08bar'` | *none* | `http://foo.bar/baz?qux#foo%08bar` | `http://foo.bar/baz?qux#foo%08bar` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `http://foo.bar/baz?qux#foo"bar` | *none* | `http://foo.bar/baz?qux#foo%22bar` | `http://foo.bar/baz?qux#foo%22bar` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `http://foo.bar/baz?qux#foo<bar` | *none* | `http://foo.bar/baz?qux#foo%3Cbar` | `http://foo.bar/baz?qux#foo%3Cbar` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `http://foo.bar/baz?qux#foo>bar` | *none* | `http://foo.bar/baz?qux#foo%3Ebar` | `http://foo.bar/baz?qux#foo%3Ebar` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `` http://foo.bar/baz?qux#foo`bar `` | *none* | `http://foo.bar/baz?qux#foo%60bar` | `http://foo.bar/baz?qux#foo%60bar` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `http://example.org/test?"` | *none* | `http://example.org/test?%22` | `http://example.org/test?%22` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `http://example.org/test?<` | *none* | `http://example.org/test?%3C` | `http://example.org/test?%3C` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `http://example.org/test?>` | *none* | `http://example.org/test?%3E` | `http://example.org/test?%3E` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'http://example.org/test?a#b\x00c'` | *none* | `http://example.org/test?a#b%00c` | `http://example.org/test?a#b%00c` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'non-spec://example.org/test?a#b\x00c'` | *none* | `non-spec://example.org/test?a#b%00c` | `non-spec://example.org/test?a#b%00c` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'non-spec:/test?a#b\x00c'` | *none* | `non-spec:/test?a#b%00c` | `non-spec:/test?a#b%00c` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'non-special:cannot-be-a-base-url-\x00\x01\x1f\x1e~\x7f\x80'` | *none* | `non-special:cannot-be-a-base-url-%00%01%1F%1E~%7F%C2%80` | `non-special:cannot-be-a-base-url-%00%01%1F%1E~%7F%C2%80` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'https://x/\x00y'` | *none* | `https://x/%00y` | `https://x/%00y` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'https://x/?\x00y'` | *none* | `https://x/?%00y` | `https://x/?%00y` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'https://x/?#\x00y'` | *none* | `https://x/?#%00y` | `https://x/?#%00y` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'https://x/\uffffy'` | *none* | `https://x/%EF%BF%BFy` | `https://x/%EF%BF%BFy` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'https://x/?\uffffy'` | *none* | `https://x/?%EF%BF%BFy` | `https://x/?%EF%BF%BFy` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'https://x/?#\uffffy'` | *none* | `https://x/?#%EF%BF%BFy` | `https://x/?#%EF%BF%BFy` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'non-special:\x00y'` | *none* | `non-special:%00y` | `non-special:%00y` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'non-special:x/\x00y'` | *none* | `non-special:x/%00y` | `non-special:x/%00y` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'non-special:x/?\x00y'` | *none* | `non-special:x/?%00y` | `non-special:x/?%00y` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'non-special:x/?#\x00y'` | *none* | `non-special:x/?#%00y` | `non-special:x/?#%00y` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'non-special:\uffffy'` | *none* | `non-special:%EF%BF%BFy` | `non-special:%EF%BF%BFy` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'non-special:x/\uffffy'` | *none* | `non-special:x/%EF%BF%BFy` | `non-special:x/%EF%BF%BFy` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'non-special:x/?\uffffy'` | *none* | `non-special:x/?%EF%BF%BFy` | `non-special:x/?%EF%BF%BFy` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `'non-special:x/?#\uffffy'` | *none* | `non-special:x/?#%EF%BF%BFy` | `non-special:x/?#%EF%BF%BFy` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `https://example.com/"quoted"` | *none* | `https://example.com/%22quoted%22` | `https://example.com/%22quoted%22` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `data:text/plain,test#<foo> <bar>` | *none* | `data:text/plain,test#%3Cfoo%3E%20%3Cbar%3E` | `data:text/plain,test#%3Cfoo%3E%20%3Cbar%3E` | *failure* | *failure* |
-| characters outside the RFC 3986+3987 grammar | `about:blank#<foo> <bar>` | *none* | `about:blank#%3Cfoo%3E%20%3Cbar%3E` | `about:blank#%3Cfoo%3E%20%3Cbar%3E` | *failure* | *failure* |
 | numeric host that is not a dotted quad | `http://192.0x00A80001` | *none* | `http://192.168.0.1` | `http://192.168.0.1/` | `http://192.0x00a80001` | `http://192.0x00A80001` |
 | numeric host that is not a dotted quad | `http://%30%78%63%30%2e%30%32%35%30.01` | `http://other.com/` | `http://192.168.0.1` | `http://192.168.0.1/` | `http://%30%78%63%30%2e%30%32%35%30.01` | `http://%30%78%63%30%2e%30%32%35%30.01` |
 | numeric host that is not a dotted quad | `http://192.168.0.257` | `http://other.com/` | *failure* | *failure* | `http://192.168.0.257` | `http://192.168.0.257` |
@@ -435,41 +388,28 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | numeric host that is not a dotted quad | `http://0999999999999999999/` | *none* | *failure* | *failure* | `http://0999999999999999999/` | `http://0999999999999999999/` |
 | numeric host that is not a dotted quad | `http://foo.0x` | *none* | *failure* | *failure* | `http://foo.0x` | `http://foo.0x` |
 | numeric host that is not a dotted quad | `http://foo.0XFfFfFfFfFfFfFfFfFfAcE123` | *none* | *failure* | *failure* | `http://foo.0xfffffffffffffffffface123` | `http://foo.0XFfFfFfFfFfFfFfFfFfAcE123` |
-| Windows drive letter | `file:c:\foo\bar.html` | `file:///tmp/mock/path` | `file:///c:/foo/bar.html` | `file:///c:/foo/bar.html` | *failure* | *failure* |
-| Windows drive letter | `C\|/foo/bar` | `file:///tmp/mock/path` | `file:///C:/foo/bar` | `file:///C:/foo/bar` | *failure* | *failure* |
-| Windows drive letter | `/C\|\foo\bar` | `file:///tmp/mock/path` | `file:///C:/foo/bar` | `file:///C:/foo/bar` | *failure* | *failure* |
-| Windows drive letter | `//C\|/foo/bar` | `file:///tmp/mock/path` | `file:///C:/foo/bar` | `file:///C:/foo/bar` | *failure* | *failure* |
-| Windows drive letter | `file:C\|/m/` | *none* | `file:///C:/m/` | `file:///C:/m/` | *failure* | *failure* |
-| Windows drive letter | `..` | `file:///C:/` | `file:///C:/` | `file:///C:/` | `file:///` | `file:///` |
-| Windows drive letter | `/` | `file:///C:/a/b` | `file:///C:/` | `file:///C:/` | `file:///` | `file:///` |
-| Windows drive letter | `/` | `file://h/C:/a/b` | `file://h/C:/` | `file://h/C:/` | `file://h/` | `file://h/` |
-| Windows drive letter | `//d:` | `file:///C:/a/b` | `file:///d:` | `file:///d:` | `file://d` | `file://d:` |
-| Windows drive letter | `//d:/..` | `file:///C:/a/b` | `file:///d:/` | `file:///d:/` | `file://d/` | `file://d:/` |
-| Windows drive letter | `C\|` | `file://host/dir/file` | `file://host/C:` | `file://host/C:` | *failure* | *failure* |
-| Windows drive letter | `C\|` | `file://host/D:/dir1/dir2/file` | `file://host/C:` | `file://host/C:` | *failure* | *failure* |
-| Windows drive letter | `C\|#` | `file://host/dir/file` | `file://host/C:#` | `file://host/C:#` | *failure* | *failure* |
-| Windows drive letter | `C\|?` | `file://host/dir/file` | `file://host/C:?` | `file://host/C:?` | *failure* | *failure* |
-| Windows drive letter | `C\|/` | `file://host/dir/file` | `file://host/C:/` | `file://host/C:/` | *failure* | *failure* |
-| Windows drive letter | `C\|\` | `file://host/dir/file` | `file://host/C:/` | `file://host/C:/` | *failure* | *failure* |
-| Windows drive letter | `/c\|/foo/bar` | `file:///c:/baz/qux` | `file:///c:/foo/bar` | `file:///c:/foo/bar` | *failure* | *failure* |
-| Windows drive letter | `file:\c:\foo\bar` | `file:///c:/baz/qux` | `file:///c:/foo/bar` | `file:///c:/foo/bar` | *failure* | *failure* |
-| Windows drive letter | `..` | `file://x/C:/` | `file://x/C:/` | `file://x/C:/` | `file://x/` | `file://x/` |
-| Windows drive letter | `C\|/` | `file://host/` | `file://host/C:/` | `file://host/C:/` | *failure* | *failure* |
-| Windows drive letter | `file:C:/` | `file://host/` | `file://host/C:/` | `file://host/C:/` | `file:C:/` | `file:C:/` |
-| Windows drive letter | `file:/C:/` | `file://host/` | `file://host/C:/` | `file://host/C:/` | `file:/C:/` | `file:/C:/` |
-| Windows drive letter | `//C:/` | `file://host/` | `file:///C:/` | `file:///C:/` | `file://c/` | `file://C:/` |
-| Windows drive letter | `file://C:/` | `file://host/` | `file:///C:/` | `file:///C:/` | `file://c/` | `file://C:/` |
-| Windows drive letter | `file:/C\|/` | *none* | `file:///C:/` | `file:///C:/` | *failure* | *failure* |
-| Windows drive letter | `file://C\|/` | *none* | `file:///C:/` | `file:///C:/` | *failure* | *failure* |
 | other | `https://test:@test` | *none* | `https://test@test` | `https://test@test/` | `https://test:@test` | `https://test:@test` |
 | other | `https://:@test` | *none* | `https://test` | `https://test/` | `https://:@test` | `https://:@test` |
 | other | `http://@www.example.com` | *none* | `http://www.example.com` | `http://www.example.com/` | `http://@www.example.com` | `http://@www.example.com` |
 | other | `http://@pple.com` | *none* | `http://pple.com` | `http://pple.com/` | `http://@pple.com` | `http://@pple.com` |
 | other | `http://a:@www.example.com` | *none* | `http://a@www.example.com` | `http://a@www.example.com/` | `http://a:@www.example.com` | `http://a:@www.example.com` |
 | other | `http://:@www.example.com` | *none* | `http://www.example.com` | `http://www.example.com/` | `http://:@www.example.com` | `http://:@www.example.com` |
+| other | `i` | `sc:sd` | *failure* | *failure* | `sc:i` | `sc:i` |
+| other | `i` | `sc:sd/sd` | *failure* | *failure* | `sc:sd/i` | `sc:sd/i` |
+| other | `../i` | `sc:sd` | *failure* | *failure* | `sc:i` | `sc:i` |
+| other | `../i` | `sc:sd/sd` | *failure* | *failure* | `sc:/i` | `sc:/i` |
+| other | `/i` | `sc:sd` | *failure* | *failure* | `sc:/i` | `sc:/i` |
+| other | `/i` | `sc:sd/sd` | *failure* | *failure* | `sc:/i` | `sc:/i` |
+| other | `?i` | `sc:sd` | *failure* | *failure* | `sc:sd?i` | `sc:sd?i` |
+| other | `?i` | `sc:sd/sd` | *failure* | *failure* | `sc:sd/sd?i` | `sc:sd/sd?i` |
+| other | `x` | `sc://ñ` | `sc://%C3%B1/x` | `sc://%C3%B1/x` | `sc://xn--ida/x` | `sc://xn--ida/x` |
 | other | `http://1.2.3.4./` | `http://other.com/` | `http://1.2.3.4/` | `http://1.2.3.4/` | `http://1.2.3.4./` | `http://1.2.3.4./` |
 | other | `http://192.168.257.` | `http://other.com/` | `http://192.168.1.1` | `http://192.168.1.1/` | `http://192.168.257.` | `http://192.168.257.` |
 | other | `http://999999999.` | `http://other.com/` | `http://59.154.201.255` | `http://59.154.201.255/` | `http://999999999.` | `http://999999999.` |
+| other | `#x` | `sc://ñ` | `sc://%C3%B1#x` | `sc://%C3%B1#x` | `sc://xn--ida#x` | `sc://xn--ida#x` |
+| other | `?x` | `sc://ñ` | `sc://%C3%B1?x` | `sc://%C3%B1?x` | `sc://xn--ida?x` | `sc://xn--ida?x` |
+| other | `test-a-colon.html` | `a:` | *failure* | *failure* | `a:test-a-colon.html` | `a:test-a-colon.html` |
+| other | `test-a-colon-b.html` | `a:b` | *failure* | *failure* | `a:test-a-colon-b.html` | `a:test-a-colon-b.html` |
 | other | `#link` | `https://example.org/##link` | `https://example.org/#link` | `https://example.org/#link` | *failure* | *failure* |
 | other | `http://1.2.3.4.5.` | `http://other.com/` | *failure* | *failure* | `http://1.2.3.4.5.` | `http://1.2.3.4.5.` |
 | other | `http://0..0x300./` | *none* | *failure* | *failure* | `http://0..0x300./` | `http://0..0x300./` |
@@ -484,6 +424,8 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | other | `http://foo.09.` | *none* | *failure* | *failure* | `http://foo.09.` | `http://foo.09.` |
 | other | `http://foo.0x4.` | *none* | *failure* | *failure* | `http://foo.0x4.` | `http://foo.0x4.` |
 | empty host | `//` | `file:///tmp/mock/path` | `file:///` | `file:///` | `file://` | `file://` |
+| empty host | `file:///w\|m` | *none* | `file:///w\|m` | `file:///w\|m` | *failure* | *failure* |
+| empty host | `file:///w\|\|m` | *none* | `file:///w\|\|m` | `file:///w\|\|m` | *failure* | *failure* |
 | empty host | `file:///w\|/m` | *none* | `file:///w:/m` | `file:///w:/m` | *failure* | *failure* |
 | empty host | `sc://@/` | *none* | *failure* | *failure* | `sc://@/` | `sc://@/` |
 | empty host | `sc://:/` | *none* | *failure* | *failure* | `sc:///` | `sc://:/` |
@@ -502,11 +444,51 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | empty host | `urn://:443` | *none* | *failure* | *failure* | `urn://:443` | `urn://:443` |
 | empty host | `turn://:443` | *none* | *failure* | *failure* | `turn://:443` | `turn://:443` |
 | empty host | `stun://:443` | *none* | *failure* | *failure* | `stun://:443` | `stun://:443` |
+| empty host | `///test` | `http://example.org/` | `http://test` | `http://test/` | *failure* | *failure* |
+| empty host | `///\//\//test` | `http://example.org/` | `http://test` | `http://test/` | *failure* | *failure* |
+| empty host | `///example.org/path` | `http://example.org/` | `http://example.org/path` | `http://example.org/path` | *failure* | *failure* |
+| empty host | `///example.org/../path` | `http://example.org/` | `http://example.org/path` | `http://example.org/path` | *failure* | *failure* |
+| empty host | `///example.org/../../` | `http://example.org/` | `http://example.org/` | `http://example.org/` | *failure* | *failure* |
+| empty host | `///example.org/../path/../../` | `http://example.org/` | `http://example.org/` | `http://example.org/` | *failure* | *failure* |
+| empty host | `///example.org/../path/../../path` | `http://example.org/` | `http://example.org/path` | `http://example.org/path` | *failure* | *failure* |
+| empty host | `/\/\//example.org/../path` | `http://example.org/` | `http://example.org/path` | `http://example.org/path` | *failure* | *failure* |
 | empty host | `/\//\/a/../` | `file:///` | `file://////` | `file://////` | *failure* | *failure* |
+| Windows drive letter | `file:c:\foo\bar.html` | `file:///tmp/mock/path` | `file:///c:/foo/bar.html` | `file:///c:/foo/bar.html` | *failure* | *failure* |
+| Windows drive letter | `C\|/foo/bar` | `file:///tmp/mock/path` | `file:///C:/foo/bar` | `file:///C:/foo/bar` | *failure* | *failure* |
+| Windows drive letter | `/C\|\foo\bar` | `file:///tmp/mock/path` | `file:///C:/foo/bar` | `file:///C:/foo/bar` | *failure* | *failure* |
+| Windows drive letter | `//C\|/foo/bar` | `file:///tmp/mock/path` | `file:///C:/foo/bar` | `file:///C:/foo/bar` | *failure* | *failure* |
+| Windows drive letter | `file:C\|/m/` | *none* | `file:///C:/m/` | `file:///C:/m/` | *failure* | *failure* |
+| Windows drive letter | `file:C\|\|/m/` | *none* | `file:///C\|\|/m/` | `file:///C\|\|/m/` | *failure* | *failure* |
+| Windows drive letter | `..` | `file:///C:/` | `file:///C:/` | `file:///C:/` | `file:///` | `file:///` |
+| Windows drive letter | `/` | `file:///C:/a/b` | `file:///C:/` | `file:///C:/` | `file:///` | `file:///` |
+| Windows drive letter | `/` | `file://h/C:/a/b` | `file://h/C:/` | `file://h/C:/` | `file://h/` | `file://h/` |
+| Windows drive letter | `//d:` | `file:///C:/a/b` | `file:///d:` | `file:///d:` | `file://d` | `file://d:` |
+| Windows drive letter | `//d:/..` | `file:///C:/a/b` | `file:///d:/` | `file:///d:/` | `file://d/` | `file://d:/` |
+| Windows drive letter | `C\|` | `file://host/dir/file` | `file://host/C:` | `file://host/C:` | *failure* | *failure* |
+| Windows drive letter | `C\|` | `file://host/D:/dir1/dir2/file` | `file://host/C:` | `file://host/C:` | *failure* | *failure* |
+| Windows drive letter | `C\|#` | `file://host/dir/file` | `file://host/C:#` | `file://host/C:#` | *failure* | *failure* |
+| Windows drive letter | `C\|?` | `file://host/dir/file` | `file://host/C:?` | `file://host/C:?` | *failure* | *failure* |
+| Windows drive letter | `C\|/` | `file://host/dir/file` | `file://host/C:/` | `file://host/C:/` | *failure* | *failure* |
+| Windows drive letter | `C\|\` | `file://host/dir/file` | `file://host/C:/` | `file://host/C:/` | *failure* | *failure* |
+| Windows drive letter | `C\|a` | `file://host/dir/file` | `file://host/dir/C\|a` | `file://host/dir/C\|a` | *failure* | *failure* |
+| Windows drive letter | `/c\|/foo/bar` | `file:///c:/baz/qux` | `file:///c:/foo/bar` | `file:///c:/foo/bar` | *failure* | *failure* |
+| Windows drive letter | `file:\c:\foo\bar` | `file:///c:/baz/qux` | `file:///c:/foo/bar` | `file:///c:/foo/bar` | *failure* | *failure* |
+| Windows drive letter | `..` | `file://x/C:/` | `file://x/C:/` | `file://x/C:/` | `file://x/` | `file://x/` |
+| Windows drive letter | `C\|/` | `file://host/` | `file://host/C:/` | `file://host/C:/` | *failure* | *failure* |
+| Windows drive letter | `file:C:/` | `file://host/` | `file://host/C:/` | `file://host/C:/` | `file:C:/` | `file:C:/` |
+| Windows drive letter | `file:/C:/` | `file://host/` | `file://host/C:/` | `file://host/C:/` | `file:/C:/` | `file:/C:/` |
+| Windows drive letter | `//C:/` | `file://host/` | `file:///C:/` | `file:///C:/` | `file://c/` | `file://C:/` |
+| Windows drive letter | `file://C:/` | `file://host/` | `file:///C:/` | `file:///C:/` | `file://c/` | `file://C:/` |
+| Windows drive letter | `file:/C\|/` | *none* | `file:///C:/` | `file:///C:/` | *failure* | *failure* |
+| Windows drive letter | `file://C\|/` | *none* | `file:///C:/` | `file:///C:/` | *failure* | *failure* |
 | tab or newline inside the input | `'http://example\t.\norg'` | `http://example.org/foo/bar` | `http://example.org` | `http://example.org/` | *failure* | *failure* |
+| tab or newline inside the input | `'a:\t foo.com'` | `http://example.org/foo/bar` | `a: foo.com` | `a: foo.com` | *failure* | *failure* |
 | tab or newline inside the input | `'http://f:\n/c'` | `http://example.org/foo/bar` | `http://f/c` | `http://f/c` | *failure* | *failure* |
 | tab or newline inside the input | `'http://example.com/foo\t\x91%91'` | *none* | `http://example.com/foo%C2%91%91` | `http://example.com/foo%C2%91%91` | *failure* | *failure* |
 | tab or newline inside the input | `'http://example.com/foo\tbar'` | *none* | `http://example.com/foobar` | `http://example.com/foobar` | *failure* | *failure* |
+| tab or newline inside the input | `'non-special:opaque \t\t  \t#hi'` | *none* | `non-special:opaque  %20#hi` | `non-special:opaque  %20#hi` | *failure* | *failure* |
+| tab or newline inside the input | `'non-special:opaque \t\t  #hi'` | *none* | `non-special:opaque  %20#hi` | `non-special:opaque  %20#hi` | *failure* | *failure* |
+| tab or newline inside the input | `'non-special:opaque\t\t  \r #hi'` | *none* | `non-special:opaque  %20#hi` | `non-special:opaque  %20#hi` | *failure* | *failure* |
 | tab or newline inside the input | `'foo://ho\tst/'` | *none* | `foo://host/` | `foo://host/` | *failure* | *failure* |
 | tab or newline inside the input | `'foo://ho\nst/'` | *none* | `foo://host/` | `foo://host/` | *failure* | *failure* |
 | tab or newline inside the input | `'foo://ho\rst/'` | *none* | `foo://host/` | `foo://host/` | *failure* | *failure* |
@@ -515,6 +497,8 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | tab or newline inside the input | `'http://ho\rst/'` | *none* | `http://host/` | `http://host/` | *failure* | *failure* |
 | tab or newline inside the input | `'h\tt\nt\rp://h\to\ns\rt:9\t0\n0\r0/p\ta\nt\rh?q\tu\ne\rry#f\tr\na\rg'` | *none* | `http://host:9000/path?query#frag` | `http://host:9000/path?query#frag` | *failure* | *failure* |
 | tab or newline inside the input | `'C\|\n/'` | `file://host/dir/file` | `file://host/C:/` | `file://host/C:/` | *failure* | *failure* |
+| tab or newline inside the input | `` 'data:text/plain,test#\x00\x01\t\n\r\x1f !"#$%&\'()*+,-./09:;<=>?@AZ[\\]^_`az{\|}~\x7f\x80\x81Éé' `` | *none* | `data:text/plain,test#%00%01%1F%20!%22#$%&'()*+,-./09:;%3C=%3E?@AZ[\]^_%60az{\|}~%7F%C2%80%C2%81%C3%89%C3%A9` | `data:text/plain,test#%00%01%1F%20!%22#$%&'()*+,-./09:;%3C=%3E?@AZ[\]^_%60az{\|}~%7F%C2%80%C2%81%C3%89%C3%A9` | *failure* | *failure* |
+| tab or newline inside the input | `` 'about:blank#\x00\x01\t\n\r\x1f !"#$%&\'()*+,-./09:;<=>?@AZ[\\]^_`az{\|}~\x7f\x80\x81Éé' `` | *none* | `about:blank#%00%01%1F%20!%22#$%&'()*+,-./09:;%3C=%3E?@AZ[\]^_%60az{\|}~%7F%C2%80%C2%81%C3%89%C3%A9` | `about:blank#%00%01%1F%20!%22#$%&'()*+,-./09:;%3C=%3E?@AZ[\]^_%60az{\|}~%7F%C2%80%C2%81%C3%89%C3%A9` | *failure* | *failure* |
 | backslash read as a slash | `\x` | `http://example.org/foo/bar` | `http://example.org/x` | `http://example.org/x` | *failure* | *failure* |
 | backslash read as a slash | `\\x\hello` | `http://example.org/foo/bar` | `http://x/hello` | `http://x/hello` | *failure* | *failure* |
 | backslash read as a slash | `http://foo.com/\@` | `http://example.org/foo/bar` | `http://foo.com//@` | `http://foo.com//@` | *failure* | *failure* |
@@ -536,6 +520,13 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | file host that WHATWG rewrites | `//localhost//pig` | `file://lion/` | `file:////pig` | `file:////pig` | `file://localhost//pig` | `file://localhost//pig` |
 | file host that WHATWG rewrites | `file://localhost//a//../..//foo` | *none* | `file://///foo` | `file://///foo` | `file://localhost///foo` | `file://localhost///foo` |
 | file host that WHATWG rewrites | `file://localhost////foo` | *none* | `file://////foo` | `file://////foo` | `file://localhost////foo` | `file://localhost////foo` |
+| IP-literal host | `http://[::127.0.0.1]` | `http://example.org/foo/bar` | `http://[::7f00:1]` | `http://[::7f00:1]/` | `http://[::127.0.0.1]` | `http://[::127.0.0.1]` |
+| IP-literal host | `http://[0:0:0:0:0:0:13.1.68.3]` | `http://example.org/foo/bar` | `http://[::d01:4403]` | `http://[::d01:4403]/` | `http://[0:0:0:0:0:0:13.1.68.3]` | `http://[0:0:0:0:0:0:13.1.68.3]` |
+| IP-literal host | `http://[1:0::]` | `http://example.net/` | `http://[1::]` | `http://[1::]/` | `http://[1:0::]` | `http://[1:0::]` |
+| IP-literal host | `non-special://[1:2:0:0:5:0:0:0]/` | *none* | `non-special://[1:2:0:0:5::]/` | `non-special://[1:2:0:0:5::]/` | `non-special://[1:2:0:0:5:0:0:0]/` | `non-special://[1:2:0:0:5:0:0:0]/` |
+| IP-literal host | `non-special://[1:2:0:0:0:0:0:3]/` | *none* | `non-special://[1:2::3]/` | `non-special://[1:2::3]/` | `non-special://[1:2:0:0:0:0:0:3]/` | `non-special://[1:2:0:0:0:0:0:3]/` |
+| IP-literal host | `` foo:// !"$%&'()*+,-.;<=>@[\]^_`{\|}~@host/ `` | *none* | `foo://%20!%22$%&'()*+,-.%3B%3C%3D%3E%40%5B%5C%5D%5E_%60%7B%7C%7D~@host/` | `foo://%20!%22$%&'()*+,-.%3B%3C%3D%3E%40%5B%5C%5D%5E_%60%7B%7C%7D~@host/` | *failure* | *failure* |
+| IP-literal host | `` foo://joe: !"$%&'()*+,-.:;<=>@[\]^_`{\|}~@host/ `` | *none* | `foo://joe:%20!%22$%&'()*+,-.%3A%3B%3C%3D%3E%40%5B%5C%5D%5E_%60%7B%7C%7D~@host/` | `foo://joe:%20!%22$%&'()*+,-.%3A%3B%3C%3D%3E%40%5B%5C%5D%5E_%60%7B%7C%7D~@host/` | *failure* | *failure* |
 | leading or trailing C0 control or space | `'\t   :foo.com   \n'` | `http://example.org/foo/bar` | `http://example.org/foo/:foo.com` | `http://example.org/foo/:foo.com` | *failure* | *failure* |
 | leading or trailing C0 control or space | ` foo.com  ` | `http://example.org/foo/bar` | `http://example.org/foo/foo.com` | `http://example.org/foo/foo.com` | *failure* | *failure* |
 | leading or trailing C0 control or space | `'  \t'` | `http://example.org/foo/bar` | `http://example.org/foo/bar` | `http://example.org/foo/bar` | *failure* | *failure* |
@@ -551,7 +542,7 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 
 ## IDNA: WHATWG toascii.json
 
-`URL.build(host=...)` matches 64 of 87 cases with idna 3.20.
+`URL.build(host=...)` matches 73 of 87 cases with idna 3.20.
 
 | Input | WHATWG | yarl |
 |---|---|---|
@@ -565,16 +556,7 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | `x01234567890123456789012345678901234567890123456789012345678901†` | `xn--x01234567890123456789012345678901234567890123456789012345678901-6963b` | *failure* |
 | `x01234567890123456789012345678901234567890123456789012345678901x.ß` | `x01234567890123456789012345678901234567890123456789012345678901x.xn--zca` | *failure* |
 | `01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.0123456789012345678901234567890123456789012345678.ß` | `01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.0123456789012345678901234567890123456789012345678.xn--zca` | `01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.01234567890123456789012345678901234567890123456789.0123456789012345678901234567890123456789012345678.ss` |
-| `'a\xadb'` | `ab` | *failure* |
-| `'=\xad̸'` | `xn--1ch` | *failure* |
-| `'<\xad̸'` | `xn--gdh` | *failure* |
-| `'>\xad̸'` | `xn--hdh` | *failure* |
 | `'ශ්\u200dරී.com'` | `xn--10cl1a0b660p.com` | *failure* |
 | `'نامه\u200cای.com'` | `xn--mgba3gch31f060k.com` | *failure* |
 | `www‥lookout.net` | *failure* | `www..lookout.net` |
-| `'look\u180eout.net'` | `lookout.net` | *failure* |
-| `'look\u2060out.net'` | `lookout.net` | *failure* |
-| `'look\ufeffout.net'` | `lookout.net` | *failure* |
-| `'look\u206bout.net'` | `lookout.net` | *failure* |
 | `'\u0378.net'` | *failure* | `xn--zva.net` |
-| `look͏out.net` | `lookout.net` | *failure* |

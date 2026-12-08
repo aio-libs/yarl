@@ -1,0 +1,9 @@
+Kept a backslash (``\``) as written in WHATWG mode outside the path of a
+special URL, as the WHATWG URL Standard does: in the path of a URL with
+another scheme, in an opaque path, in a relative URL and in every query and
+fragment. It was percent-encoded as ``%5C`` before. Methods that build a
+query or a fragment keep it too. A path that :meth:`~yarl.URL.with_scheme`,
+:meth:`~yarl.URL.join` or a change of mode puts into a special URL, a
+network-path reference or an RFC 3986 mode URL gets ``%5C`` instead, and
+:func:`repr` escapes the backslash
+-- by :user:`asvetlov`.

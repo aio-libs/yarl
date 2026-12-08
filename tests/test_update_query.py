@@ -136,7 +136,7 @@ def test_with_query_list_int() -> None:
         pytest.param({"a": (1,)}, "/?a=1", id="single tuple"),
         pytest.param({"a": [1, 2]}, "/?a=1&a=2", id="list"),
         pytest.param({"a": (1, 2)}, "/?a=1&a=2", id="tuple"),
-        pytest.param({"a[]": [1, 2]}, "/?a%5B%5D=1&a%5B%5D=2", id="key with braces"),
+        pytest.param({"a[]": [1, 2]}, "/?a[]=1&a[]=2", id="key with braces"),
         pytest.param({"&": [1, 2]}, "/?%26=1&%26=2", id="quote key"),
         pytest.param({"a": ["1", 2]}, "/?a=1&a=2", id="mixed types"),
         pytest.param({"&": ["=", 2]}, "/?%26=%3D&%26=2", id="quote key and value"),
@@ -334,12 +334,12 @@ def test_with_query_memoryview() -> None:
         pytest.param({"&": "="}, "?%26=%3D", id="mapping quote key"),
         pytest.param(
             [("a[]", "3")],
-            "?a%5B%5D=3",
+            "?a[]=3",
             id="quote one key braces",
         ),
         pytest.param(
             [("a[]", "3"), ("a[]", "4")],
-            "?a%5B%5D=3&a%5B%5D=4",
+            "?a[]=3&a[]=4",
             id="quote many key braces",
         ),
     ],

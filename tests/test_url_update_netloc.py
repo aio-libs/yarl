@@ -242,8 +242,10 @@ def test_with_host_delimiter_from_normalization(host: str) -> None:
 )
 def test_with_host_default_ignorable(ignorable: str) -> None:
     # IDNA strips default-ignorable code points, so with_host must reject a
-    # host containing one instead of collapsing it to a different host.
-    url = URL("http://example.com:123")
+    # host containing one in RFC 3986 mode instead of collapsing it to a
+    # different host. WHATWG mode drops them, see
+    # test_url_whatwg_ignored_host.py.
+    url = URL("http://example.com:123", mode="rfc")
     with pytest.raises(ValueError, match="cannot contain"):
         url.with_host(f"e{ignorable}vil.com")
 
@@ -323,7 +325,7 @@ def test_with_port_keeps_query_and_fragment() -> None:
 
 def test_with_port_percent_encoded() -> None:
     url = URL("http://user%name:pass%word@example.com/")
-    assert str(url.with_port(808)) == "http://user%25name:pass%25word@example.com:808/"
+    assert str(url.with_port(808)) == "http://user%name:pass%word@example.com:808/"
 
 
 def test_with_port_for_relative_url() -> None:
