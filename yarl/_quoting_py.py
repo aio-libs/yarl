@@ -176,7 +176,7 @@ class _Quoter:
 
 
 class _Unquoter:
-    __slots__ = ("_ascii_output", "_invalid", "_plus_is_space")
+    __slots__ = ("_ascii_output", "_invalid", "_invalid_pct", "_plus_is_space")
 
     def __init__(
         self,
