@@ -1,0 +1,5 @@
+Made ``URL.build()`` treat an uppercase scheme as the special scheme it
+spells. The default port of ``HTTP`` is now dropped, an authority without
+a host is rejected for it as for ``http``, and a ``FILE`` URL gets the
+authority and the absolute path of a file URL when built and printed.
+-- by :user:`huangwenhua`.

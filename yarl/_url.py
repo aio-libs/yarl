@@ -958,7 +958,7 @@ def build_pre_encoded_url(
         self._netloc = authority
     elif host:
         if port is not None:
-            port = None if port == DEFAULT_PORTS.get(scheme) else port
+            port = None if port == DEFAULT_PORTS.get(scheme.lower()) else port
         if user is None and password is None:
             self._netloc = host if port is None else f"{host}:{port}"
         else:
@@ -1202,6 +1202,10 @@ class URL:
                 '"query_string", and "fragment" args, use empty string instead.'
             )
 
+        # The scheme is kept as given, but "HTTP" is still special: every
+        # lookup below uses the lowercase spelling, as the parser gives it.
+        lower_scheme = scheme.lower()
+
         if query:
             # WHATWG mode keeps "\\" in the query and the fragment, as the
             # parser does.
@@ -1223,7 +1227,7 @@ class URL:
                 mode,
             )
 
-        if scheme == "file" and mode is _WHATWG:
+        if lower_scheme == "file" and mode is _WHATWG:
             # As the parser does, see _whatwg_file_drive() and
             # normalize_drive_letter().
             if is_drive_letter(authority) and path[:1] in ("", "/"):
@@ -1243,10 +1247,10 @@ class URL:
                 _check_rfc_authority(authority)
                 user, password, _host, port = split_netloc_rfc(authority)
             if not _host:
-                _check_missing_host(scheme, mode)
+                _check_missing_host(lower_scheme, mode)
             if (
                 _host
-                and scheme not in SPECIAL_SCHEMES
+                and lower_scheme not in SPECIAL_SCHEMES
                 and mode is _WHATWG
                 and _is_opaque_host(scheme, _host)
             ):
@@ -1263,7 +1267,7 @@ class URL:
                 if (
                     whatwg_host is not _host
                     and mode is _WHATWG
-                    and (scheme in SPECIAL_SCHEMES or _host[0] == "[")
+                    and (lower_scheme in SPECIAL_SCHEMES or _host[0] == "[")
                 ):
                     _host = _whatwg_special_host(_host, whatwg_host)
             else:
@@ -1273,7 +1277,7 @@ class URL:
                     self._empty = EMPTY_AUTHORITY
         elif (
             host
-            and scheme not in SPECIAL_SCHEMES
+            and lower_scheme not in SPECIAL_SCHEMES
             and mode is _WHATWG
             and _is_opaque_host(scheme, host)
         ):
@@ -1285,7 +1289,7 @@ class URL:
             if (
                 whatwg_host is not _host
                 and mode is _WHATWG
-                and (scheme in SPECIAL_SCHEMES or _host[0] == "[")
+                and (lower_scheme in SPECIAL_SCHEMES or _host[0] == "[")
             ):
                 _host = _whatwg_special_host(_host, whatwg_host)
         else:
@@ -1293,7 +1297,7 @@ class URL:
 
         if _host is not None:
             if port is not None:
-                port = None if port == DEFAULT_PORTS.get(scheme) else port
+                port = None if port == DEFAULT_PORTS.get(lower_scheme) else port
             if user is None and password is None:
                 self._netloc = _host if port is None else f"{_host}:{port}"
             else:
@@ -1321,7 +1325,7 @@ class URL:
         elif path and scheme and mode is not _WHATWG and "." in path:
             # Without an authority, as the parser does in RFC 3986 mode.
             path = remove_dot_segments(path)
-        elif path and scheme == "file" and mode is _WHATWG:
+        elif path and lower_scheme == "file" and mode is _WHATWG:
             # A file URL has an authority in WHATWG mode, also an empty one,
             # and its path is absolute. As a reference the path is relative
             # to the path of a file base, as for the parser, see
@@ -1347,7 +1351,7 @@ class URL:
             )
         self._fragment = fragment
         self._mode = mode
-        if scheme == "file" and mode is _WHATWG:
+        if lower_scheme == "file" and mode is _WHATWG:
             if self._netloc:
                 # As the parser does, see _check_whatwg_file_authority(). The
                 # path was checked and normalized as one with an authority
@@ -1625,7 +1629,12 @@ class URL:
         prints "//", so "file:/p" and "file:///p" are the same URL there,
         while RFC mode prints and compares them differently.
         """
-        if not self._netloc and self._mode is _WHATWG and self._scheme == "file":
+        # URL.build() keeps the scheme as given, hence lower().
+        if (
+            not self._netloc
+            and self._mode is _WHATWG
+            and self._scheme.lower() == "file"
+        ):
             return self._empty | EMPTY_AUTHORITY
         return self._empty
 
@@ -1637,7 +1646,8 @@ class URL:
         written even when it is missing. Other special schemes need a host;
         without one the URL is a reference to a base, such as "http:?q".
         """
-        if self._mode is _WHATWG and self._scheme == "file":
+        # URL.build() keeps the scheme as given, hence lower().
+        if self._mode is _WHATWG and self._scheme.lower() == "file":
             return self._empty | EMPTY_AUTHORITY
         return self._empty
 

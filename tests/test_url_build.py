@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from typing import Literal
 
 import pytest
@@ -177,6 +178,55 @@ def test_build_with_scheme_and_host() -> None:
     u = URL.build(scheme="http", host="127.0.0.1")
     assert str(u) == "http://127.0.0.1"
     assert u == URL("http://127.0.0.1")
+
+
+@pytest.mark.parametrize("encoded", [False, True], ids=("plain", "encoded"))
+def test_build_uppercase_scheme_drops_default_port(encoded: bool) -> None:
+    # The scheme is kept as given, but it is still special: its default port
+    # is dropped, as it is when the parser reads the URL.
+    u = URL.build(scheme="HTTP", host="example.com", port=80, encoded=encoded)
+    assert str(u) == "HTTP://example.com"
+    assert u.explicit_port is None
+
+
+def test_build_uppercase_scheme_requires_host() -> None:
+    # The schemes that need a host are found in their lowercase spelling.
+    with pytest.raises(ValueError, match="host is required"):
+        URL.build(scheme="HTTP", authority=":80", mode="rfc")
+
+
+def test_build_uppercase_scheme_special_host() -> None:
+    # The host of a special scheme is parsed as a WHATWG special host.
+    assert str(URL.build(scheme="HTTP", host="0x7f.1")) == "HTTP://127.0.0.1"
+
+
+@pytest.mark.parametrize(
+    ("make", "expected"),
+    [
+        (lambda: URL.build(scheme="FILE"), "FILE:///"),
+        (lambda: URL.build(scheme="FILE", path="readme"), "FILE:///readme"),
+        (lambda: URL.build(scheme="FILE", path="/a/b"), "FILE:///a/b"),
+        (lambda: URL.build(scheme="FILE", host="localhost", path="/x"), "FILE:///x"),
+        (lambda: URL.build(scheme="FILE", path="C|/x"), "FILE:///C:/x"),
+        (lambda: URL.build(scheme="FILE", authority="C|", path="/x"), "FILE:///C:/x"),
+    ],
+)
+def test_build_uppercase_file_scheme(make: Callable[[], URL], expected: str) -> None:
+    # A file URL has an authority and an absolute path in WHATWG mode, also
+    # when its scheme is spelled in uppercase.
+    u = make()
+    assert str(u) == expected
+    assert u.raw_path == URL(expected).raw_path
+    assert u.raw_parts == URL(expected).raw_parts
+
+
+def test_file_url_with_upper_scheme_compares_as_it_prints() -> None:
+    # The empty authority of a file URL is printed and counts for comparisons.
+    with_drive = URL.build(scheme="FILE", authority="C|", path="/x")
+    without_drive = URL.build(scheme="FILE", path="C:/x")
+    assert str(with_drive) == str(without_drive) == "FILE:///C:/x"
+    assert with_drive == without_drive
+    assert hash(with_drive) == hash(without_drive)
 
 
 @pytest.mark.parametrize(
