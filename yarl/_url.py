@@ -135,6 +135,16 @@ _WHATWG_ONLY_HOST_RE = re.compile(r'["`{}]')
 # NOT_REG_NAME with those characters allowed.
 _NOT_WHATWG_DOMAIN_RE = re.compile(r"[^a-z0-9\-._~!$&'()*+,;=%\"`{}]|%(?![0-9a-f]{2})")
 
+# The characters that split_url() keeps out of the host subcomponent of a
+# netloc it parses: it cuts the netloc at "/", "?" and "#", removes the tab
+# and the newlines (UNSAFE_URL_BYTES_TO_REMOVE) and rejects a backslash.
+# Both RFC 3986 and the WHATWG URL Standard forbid them in a host, so they
+# are a subset of _FORBIDDEN_HOST_RE. The other code points of that set are
+# not rejected here: ":", "[" and "]" reach the check as part of an IPv6 or
+# IPvFuture host, see split_netloc(), and the rest only build a string that
+# the parser rejects, not one that parses as a different host.
+_NOT_IN_AUTHORITY_HOST_RE = re.compile(r"[/?#\\\t\r\n]")
+
 # Invisible default-ignorable / format code points that must not appear in a
 # host (soft hyphen, zero-width space, word joiner, bidi controls, variation
 # selectors, ...). Depending on the code point IDNA either silently deletes it
@@ -1252,6 +1262,18 @@ class URL:
             ):
                 _host = _encode_opaque_host(_host)
             elif _host:
+                # Nothing screens an "authority" argument the way split_url()
+                # screens a netloc parsed from a string, which is why the host
+                # is encoded with validate_host=False below. Left in, one of
+                # these characters survives into the netloc and str(url) parses
+                # back to a different host than host returns, so reject it as
+                # _encode_opaque_host() does on the branch above. The host
+                # argument is already screened by _encode_host().
+                if invalid := _NOT_IN_AUTHORITY_HOST_RE.search(_host):
+                    raise ValueError(
+                        f"Host {_host!r} cannot contain {invalid.group()!r} "
+                        f"(at position {invalid.start()})"
+                    )
                 if "%" in _host and ":" in _host and _host[0] != "[":
                     check_zone_id(_host)
                 encoded_host, whatwg_host, not_rfc = _encode_host(

@@ -1,3 +1,4 @@
+import re
 from typing import Literal
 
 import pytest
@@ -294,6 +295,46 @@ def test_build_with_invalid_host(host: str, is_authority: bool) -> None:
         match += ", if .* use 'authority' instead of 'host'"
     with pytest.raises(ValueError, match=f"{match}$"):
         URL.build(host=host)
+
+
+@pytest.mark.parametrize("mode", ["whatwg", "rfc"])
+@pytest.mark.parametrize(
+    ("authority", "char"),
+    [
+        ("ex/ample.com", "/"),
+        ("ex?ample.com", "?"),
+        ("ex#ample.com", "#"),
+        ("ex\\ample.com", "\\"),
+        ("example.com\r\nx-injected", "\r"),
+        ("ex\name.com", "\n"),
+        ("ex\tample.com", "\t"),
+        ("user@ex/ample.com", "/"),
+    ],
+    ids=(
+        "slash",
+        "question",
+        "hash",
+        "backslash",
+        "crlf",
+        "lf",
+        "tab",
+        "userinfo-slash",
+    ),
+)
+def test_url_build_authority_rejects_delimiters(
+    authority: str, char: str, mode: Literal["rfc", "whatwg"]
+) -> None:
+    """A delimiter in the authority host must not reach the netloc.
+
+    ``split_url`` screens these out of a netloc before the host is
+    encoded, an ``authority`` argument is not screened anywhere, so left
+    unvalidated the character survives into ``str(url)``, which then
+    parses back to a different host than :attr:`URL.host` returns. Both
+    :rfc:`3986` and the WHATWG URL Standard forbid them in a host, so
+    both modes reject them.
+    """
+    with pytest.raises(ValueError, match=f"cannot contain {re.escape(repr(char))}"):
+        URL.build(scheme="http", authority=authority, mode=mode)
 
 
 @pytest.mark.parametrize(
