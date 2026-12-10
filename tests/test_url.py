@@ -209,6 +209,46 @@ def test_user_empty_password_whatwg() -> None:
     assert url.password is None
 
 
+def test_password_with_colon_rfc_mode() -> None:
+    # RFC 3986 userinfo allows ";" and ":" in the password; a literal colon
+    # in the password is kept as written (Section 3.2.1).
+    url = URL("http://u:p:q@example.com/", mode="rfc")
+    assert str(url) == "http://u:p:q@example.com/"
+    assert url.password == "p:q"
+    assert url.raw_password == "p:q"
+
+
+def test_password_with_encoded_colon_rfc_mode() -> None:
+    # An already-encoded colon stays encoded: literal and pct-encoded
+    # reserved characters are not equivalent (RFC 3986 Section 6.2.2.2).
+    url = URL("http://u:p%3Aq@example.com/", mode="rfc")
+    assert url.password == "p:q"
+    assert url.raw_password == "p%3Aq"
+    assert str(url) == "http://u:p%3Aq@example.com/"
+    # The username still encodes a colon.
+    url = URL("http://u%3Ax:p@example.com/", mode="rfc")
+    assert url.user == "u:x"
+    assert url.raw_user == "u%3Ax"
+
+
+def test_with_password_colon_rfc_mode() -> None:
+    url = URL("http://u:p@example.com/", mode="rfc").with_password("p:q")
+    assert str(url) == "http://u:p:q@example.com/"
+    assert url.password == "p:q"
+
+
+def test_build_password_colon_modes() -> None:
+    rfc = URL.build(
+        scheme="http", user="u", password="p:q", host="example.com", mode="rfc"
+    )
+    assert str(rfc) == "http://u:p:q@example.com"
+
+    whatwg = URL.build(
+        scheme="http", user="u", password="p:q", host="example.com"
+    )
+    assert str(whatwg) == "http://u:p%3Aq@example.com"
+
+
 def test_raw_host() -> None:
     url = URL("http://example.com")
     assert "example.com" == url.raw_host
