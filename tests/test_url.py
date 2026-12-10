@@ -243,9 +243,7 @@ def test_build_password_colon_modes() -> None:
     )
     assert str(rfc) == "http://u:p:q@example.com"
 
-    whatwg = URL.build(
-        scheme="http", user="u", password="p:q", host="example.com"
-    )
+    whatwg = URL.build(scheme="http", user="u", password="p:q", host="example.com")
     assert str(whatwg) == "http://u:p%3Aq@example.com"
 
 
