@@ -162,7 +162,7 @@ def test_repr() -> None:
     ("url", "expected"),
     [
         (URL("non-special:a'b"), """URL("non-special:a'b")"""),
-        (URL("http://h/a'b?c'd#e'f"), """URL("http://h/a'b?c'd#e'f")"""),
+        (URL("http://h/a'b?c'd#e'f"), """URL("http://h/a'b?c%27d#e'f")"""),
         (URL("sc:a'b", mode="rfc"), """URL("sc:a'b", mode='rfc')"""),
         (URL("sc:/a\\'b"), """URL("sc:/a\\\\'b")"""),
     ],

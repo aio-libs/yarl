@@ -851,7 +851,14 @@ def _encode_url(url_str: str, mode: Mode, backslashes: bool = True) -> "URL":
             # with "//" when there is no authority.
             path = path[2:]
     if query:
-        query = (WHATWG_QUERY_REQUOTER if mode is _WHATWG else QUERY_REQUOTER)(query)
+        if mode is _WHATWG:
+            query = WHATWG_QUERY_REQUOTER(query)
+            if scheme in SPECIAL_SCHEMES:
+                # The WHATWG special-scheme query percent-encode set
+                # includes "'", unlike the generic query set.
+                query = query.replace("'", "%27")
+        else:
+            query = QUERY_REQUOTER(query)
     if fragment:
         fragment = (WHATWG_FRAGMENT_REQUOTER if mode is _WHATWG else FRAGMENT_REQUOTER)(
             fragment
@@ -1008,6 +1015,17 @@ def from_parts_uncached(
     if path and not scheme and not netloc and ":" in path:
         path = _encode_relative_colon(path, mode)
     self._path = path
+    if (
+        query
+        and "'" in query
+        and mode is _WHATWG
+        and (scheme in SPECIAL_SCHEMES or scheme.lower() in SPECIAL_SCHEMES)
+    ):
+        # See _encode_url(): "'" is in the WHATWG special-scheme query
+        # percent-encode set. Funneling it here covers with_query,
+        # extend_query, join and scheme/mode transitions, which carry an
+        # already-encoded query into possibly-special schemes.
+        query = query.replace("'", "%27")
     self._query = query
     self._fragment = fragment
     self._empty = empty
@@ -1340,6 +1358,15 @@ class URL:
             query_string = (WHATWG_QUERY_QUOTER if mode is _WHATWG else QUERY_QUOTER)(
                 query_string
             )
+        if (
+            query_string
+            and "'" in query_string
+            and mode is _WHATWG
+            and (scheme in SPECIAL_SCHEMES or scheme.lower() in SPECIAL_SCHEMES)
+        ):
+            # See _encode_url(): "'" is in the special-scheme query
+            # percent-encode set.
+            query_string = query_string.replace("'", "%27")
         self._query = query_string
         if fragment:
             fragment = (WHATWG_FRAGMENT_QUOTER if mode is _WHATWG else FRAGMENT_QUOTER)(
