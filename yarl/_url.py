@@ -1015,8 +1015,11 @@ def from_parts_uncached(
     if path and not scheme and not netloc and ":" in path:
         path = _encode_relative_colon(path, mode)
     self._path = path
-    if mode is _WHATWG and (
-        scheme in SPECIAL_SCHEMES or scheme.lower() in SPECIAL_SCHEMES
+    if (
+        query
+        and "'" in query
+        and mode is _WHATWG
+        and (scheme in SPECIAL_SCHEMES or scheme.lower() in SPECIAL_SCHEMES)
     ):
         # See _encode_url(): "'" is in the WHATWG special-scheme query
         # percent-encode set. Funneling it here covers with_query,
@@ -1355,8 +1358,11 @@ class URL:
             query_string = (WHATWG_QUERY_QUOTER if mode is _WHATWG else QUERY_QUOTER)(
                 query_string
             )
-        if mode is _WHATWG and (
-            scheme in SPECIAL_SCHEMES or scheme.lower() in SPECIAL_SCHEMES
+        if (
+            query_string
+            and "'" in query_string
+            and mode is _WHATWG
+            and (scheme in SPECIAL_SCHEMES or scheme.lower() in SPECIAL_SCHEMES)
         ):
             # See _encode_url(): "'" is in the special-scheme query
             # percent-encode set.
