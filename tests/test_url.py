@@ -113,6 +113,21 @@ def test_drop_dots() -> None:
     assert str(u) == "http://example.com/to"
 
 
+def test_drop_dots_non_special_scheme_without_authority() -> None:
+    url = URL("web+demo:/path/..//not-a-host/")
+    serialized = "web+demo:/.//not-a-host/"
+    assert str(url) == serialized
+    assert url == URL(serialized)
+    assert hash(url) == hash(URL(serialized))
+
+
+def test_drop_dots_non_special_scheme_builders() -> None:
+    assert str(URL.build(scheme="sc", path="/a/../b")) == "sc:/b"
+    assert str(URL("sc:/x").with_path("/a/../b")) == "sc:/b"
+    assert str(URL("sc:/a/").joinpath("..", "b")) == "sc:/b"
+    assert str(URL("/a/../b").with_scheme("sc")) == "sc:/b"
+
+
 def test_abs_cmp() -> None:
     assert URL("http://example.com:8888") == URL("http://example.com:8888")
     assert URL("http://example.com:8888/") == URL("http://example.com:8888/")
