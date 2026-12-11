@@ -541,7 +541,7 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 
 ## IDNA: WHATWG toascii.json
 
-`URL.build(host=...)` matches 70 of 87 cases with idna 3.10.
+`URL.build(host=...)` matches 73 of 87 cases with idna 3.20.
 
 | Input | WHATWG | yarl |
 |---|---|---|
@@ -558,7 +558,4 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | `'ශ්\u200dරී.com'` | `xn--10cl1a0b660p.com` | *failure* |
 | `'نامه\u200cای.com'` | `xn--mgba3gch31f060k.com` | *failure* |
 | `www‥lookout.net` | *failure* | `www..lookout.net` |
-| `'look\u180eout.net'` | `lookout.net` | *failure* |
-| `'look\u206bout.net'` | `lookout.net` | *failure* |
 | `'\u0378.net'` | *failure* | `xn--zva.net` |
-| `㛼.com` | `xn--snl.com` | `xn--j74i.com` |
