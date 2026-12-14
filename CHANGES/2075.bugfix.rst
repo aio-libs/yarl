@@ -1,0 +1,8 @@
+Rejected a path without a host for the ``http``, ``https``, ``ws``, ``wss``
+and ``ftp`` schemes in the default WHATWG mode, where the text after the
+scheme is read back as the authority. ``URL.build(scheme="http",
+path="/evil.example/x")``, a path replacement such as
+:meth:`~yarl.URL.with_path` on a reference like ``http:``, and a URL parsed
+in RFC 3986 mode moved to WHATWG mode each gave a URL whose
+:attr:`~yarl.URL.host` was :data:`None` while its :class:`str` parsed with a
+host taken from the path -- by :user:`Samin061`.

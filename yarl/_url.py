@@ -326,6 +326,27 @@ def _check_missing_host(scheme: str, mode: Mode) -> None:
         raise ValueError("Invalid URL: host is required with userinfo or a port")
 
 
+def _check_special_authority_path(scheme: str, path: str, mode: Mode) -> None:
+    """Reject a path kept without the authority the scheme needs.
+
+    In WHATWG mode the text after the scheme of a special URL is its
+    authority, with or without "//", so "http:a" and "http:/a" are read back
+    with "a" as the host, see _special_authority_url(). Without an authority
+    such a URL can therefore keep only the empty path or "/", as the parser
+    does for "http:" and "http:/"; any other path would name a host once the
+    URL is written out. The callers check that there is no authority first.
+    """
+    if (
+        mode is _WHATWG
+        and path not in ("", "/")
+        and scheme.lower() in SCHEME_REQUIRES_HOST
+    ):
+        raise ValueError(
+            "Invalid URL: host is required for absolute urls with the "
+            f"{scheme.lower()} scheme"
+        )
+
+
 def _check_whatwg_file_authority(authority: str) -> None:
     """Reject the userinfo and the port of a file URL in WHATWG mode.
 
@@ -968,6 +989,8 @@ def build_pre_encoded_url(
             self._netloc = make_netloc(user, password, host, port)
     else:
         self._netloc = ""
+        if path and scheme:
+            _check_special_authority_path(scheme, path, mode)
     if path and not scheme and not self._netloc and ":" in path:
         path = _encode_relative_colon(path, mode)
     self._path = path
@@ -1143,6 +1166,8 @@ class URL:
         if type(val) is SplitResult:
             if not encoded:
                 raise ValueError("Cannot apply decoding to SplitResult")
+            if val.path and val.scheme and not val.netloc:
+                _check_special_authority_path(val.scheme, val.path, mode)
             return from_parts(*val, mode)
         if isinstance(val, str):
             return URL(str(val), encoded=encoded, mode=mode)
@@ -1332,6 +1357,11 @@ class URL:
                 self._empty = EMPTY_AUTHORITY
             if "." in path:
                 path = normalize_file_path(path)
+        elif path and scheme and mode is _WHATWG:
+            # A special scheme other than "file" needs an authority, which
+            # the path would be written out as, see
+            # _check_special_authority_path().
+            _check_special_authority_path(scheme, path, mode)
 
         if path and not self._scheme and not self._netloc and ":" in path:
             path = _encode_relative_colon(path, mode)
@@ -2176,6 +2206,8 @@ class URL:
         parsed.reverse()
         if not has_authority or not needs_normalize:
             path = "/".join(parsed)
+            if not netloc and self._scheme:
+                _check_special_authority_path(self._scheme, path, self._mode)
             if needs_normalize and self._scheme and self._mode is not _WHATWG:
                 # Without an authority, as the parser does in RFC 3986 mode.
                 path = remove_dot_segments(path)
@@ -2437,6 +2469,8 @@ class URL:
             path = _empty_path(self._scheme, self._mode)
         elif path[0] != "/":
             path = f"/{path}"
+        if not netloc and self._scheme:
+            _check_special_authority_path(self._scheme, path, self._mode)
         query = self._query if keep_query else ""
         fragment = self._fragment if keep_fragment else ""
         if empty := self._empty:
@@ -2716,22 +2750,17 @@ class URL:
             if parts[0] == "/":
                 parts[0] = ""  # replace leading '/'
 
+        path = "/".join(parts)
+        if not netloc and self._scheme:
+            _check_special_authority_path(self._scheme, path, self._mode)
         query = self._query if keep_query else ""
         fragment = self._fragment if keep_fragment else ""
         if empty := self._empty:
             empty &= _kept_empty(keep_query, keep_fragment)
             return from_parts(
-                self._scheme,
-                netloc,
-                "/".join(parts),
-                query,
-                fragment,
-                self._mode,
-                empty,
+                self._scheme, netloc, path, query, fragment, self._mode, empty
             )
-        return from_parts(
-            self._scheme, netloc, "/".join(parts), query, fragment, self._mode
-        )
+        return from_parts(self._scheme, netloc, path, query, fragment, self._mode)
 
     def with_suffix(
         self,
@@ -3581,6 +3610,8 @@ def _moved_parts(
             if "." in path:
                 path = normalize_file_path(path)
             return "", path, empty
+        if url._path and scheme:
+            _check_special_authority_path(scheme, url._path, mode)
         return netloc, url._path, empty
     host = url.raw_host
     if (scheme in SPECIAL_SCHEMES or "[" in netloc) and host:
