@@ -202,3 +202,62 @@ def test_split_result_path_without_host_rejected(path: str) -> None:
 def test_split_result_path_without_host_kept() -> None:
     split = SplitResult("sc", "", "a", "", "")
     assert URL(split, encoded=True).raw_host is None
+
+
+@pytest.mark.parametrize("base", ["http:", "http:/", "http:?q", "http:#f", "ftp:"])
+@pytest.mark.parametrize(
+    "reference",
+    ["evil.example/x", "/evil.example/x", "a", "a?q", "a#f", "./a", "d/../a"],
+)
+def test_join_path_without_host_rejected(base: str, reference: str) -> None:
+    # join() merges the path of the reference into a base that has no
+    # authority, which would be written out as the host, see
+    # test_build_path_without_host_rejected().
+    with pytest.raises(ValueError, match="host is required"):
+        URL(base).join(URL(reference))
+
+
+@pytest.mark.parametrize("base", ["http:", "http:/", "http:?q"])
+@pytest.mark.parametrize("reference", ["", "?a=1", "#f"])
+def test_join_without_path_kept(base: str, reference: str) -> None:
+    # A reference without a path leaves the base path alone.
+    joined = URL(base).join(URL(reference))
+    assert joined.raw_host is None
+    assert URL(str(joined)) == joined
+
+
+@pytest.mark.parametrize("base", ["sc:/p", "sc:/", "file:", "file:/p"])
+def test_join_path_without_host_kept(base: str) -> None:
+    joined = URL(base).join(URL("a"))
+    assert URL(str(joined)) == joined
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda u: u.joinpath("evil.example/x"),
+        lambda u: u.joinpath("./evil.example/x"),
+        lambda u: u / "d/../evil.example/x",
+        lambda u: u.with_path("./evil.example/x"),
+        lambda u: u.join(URL("evil.example/x")),
+        lambda u: u.join(URL("./evil.example/x")),
+    ],
+    ids=["joinpath", "joinpath-dot", "div-dot", "path-dot", "join", "join-dot"],
+)
+def test_empty_authority_path_edit_rejected(edit: Callable[[URL], URL]) -> None:
+    # "encoded=True" keeps "http://", whose path is written after the
+    # slashes, where WHATWG mode reads the host, see
+    # test_path_after_empty_authority().
+    with pytest.raises(ValueError, match="host is required"):
+        edit(URL("http://", encoded=True))
+
+
+@pytest.mark.parametrize("url", ["sc://", "file://"])
+@pytest.mark.parametrize(
+    "edit",
+    [lambda u: u.joinpath("./a"), lambda u: u / "d/../a", lambda u: u.with_path("./a")],
+    ids=["joinpath-dot", "div-dot", "path-dot"],
+)
+def test_empty_authority_path_edit_kept(url: str, edit: Callable[[URL], URL]) -> None:
+    edited = edit(URL(url, encoded=True))
+    assert URL(str(edited)) == edited

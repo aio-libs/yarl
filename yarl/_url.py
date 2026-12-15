@@ -2229,6 +2229,8 @@ class URL:
         # If normalizing the path segments removed the leading slash, add it back.
         if path and path[0] != "/":
             path = f"/{path}"
+        if not netloc and self._scheme:
+            _check_special_authority_path(self._scheme, path, self._mode)
         return from_parts(
             self._scheme, netloc, path, "", "", self._mode, authority_empty
         )
@@ -3024,6 +3026,8 @@ class URL:
         else:
             path = orig_path
 
+        if not self._netloc and scheme:
+            _check_special_authority_path(scheme, path, self._mode)
         return from_parts(
             scheme,
             self._netloc,
@@ -3102,6 +3106,8 @@ class URL:
         else:
             query = self._query
             query_empty = self._empty & EMPTY_QUERY
+        if not self._netloc and scheme:
+            _check_special_authority_path(scheme, path, self._mode)
         return from_parts(
             scheme,
             self._netloc,
