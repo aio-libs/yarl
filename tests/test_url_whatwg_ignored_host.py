@@ -108,7 +108,7 @@ def test_rejected_reports_not_ignored() -> None:
 def test_percent_encoded_rejected(url: str) -> None:
     with pytest.raises(ValueError, match="once percent-decoded"):
         URL(url)
-    assert URL(url, mode="rfc").raw_host == url[8:-1].lower()
+    assert URL(url, mode="rfc").raw_host == url[8:-1]
 
 
 @pytest.mark.parametrize(
@@ -118,7 +118,7 @@ def test_percent_encoded_rejected(url: str) -> None:
 def test_percent_encoded(url: str, expected: str) -> None:
     assert str(URL(url)) == expected
     rfc_url = URL(url, mode="rfc")
-    assert rfc_url.raw_host == "a%c2%adb"
+    assert rfc_url.raw_host == "a%C2%ADb"
     assert str(URL(rfc_url, mode="whatwg")) == expected
 
 

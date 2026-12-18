@@ -1,0 +1,4 @@
+Normalized percent-encoding hexadecimal digits in hosts to uppercase per
+RFC 3986 sections 2.1 and 6.2.2.1, so that escapes such as ``%C3%A9`` or
+``%2F`` are no longer lowercased with the host
+-- by :user:`Alexander683`.
