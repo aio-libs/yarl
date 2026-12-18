@@ -71,6 +71,8 @@ from ._query import (
 from ._quoters import (
     FRAGMENT_QUOTER,
     FRAGMENT_REQUOTER,
+    PASSWORD_QUOTER,
+    PASSWORD_REQUOTER,
     PATH_QUOTER,
     PATH_REQUOTER,
     PATH_SAFE_UNQUOTER,
@@ -809,7 +811,7 @@ def _encode_url(url_str: str, mode: Mode, backslashes: bool = True) -> "URL":
                 raw_password = _whatwg_requote_userinfo(password) if password else None
             else:
                 raw_user = REQUOTER(username) if username else username
-                raw_password = REQUOTER(password) if password else password
+                raw_password = PASSWORD_REQUOTER(password) if password else password
             netloc = make_netloc(raw_user, raw_password, host, port)
             cache["raw_user"] = raw_user
             cache["raw_password"] = raw_password
@@ -2300,10 +2302,14 @@ class URL:
             pass
         elif isinstance(password, str):
             if password:
-                password = QUOTER(password)
-                if (";" in password or "=" in password) and self._mode is _WHATWG:
-                    # Inlined quote_userinfo(), as in with_user().
-                    password = password.replace(";", "%3B").replace("=", "%3D")
+                if self._mode is _WHATWG:
+                    password = QUOTER(password)
+                    if ";" in password or "=" in password:
+                        # Inlined quote_userinfo(), as in with_user().
+                        password = password.replace(";", "%3B").replace("=", "%3D")
+                else:
+                    # RFC 3986 allows literal ":" in passwords.
+                    password = PASSWORD_QUOTER(password)
             elif self._mode is _WHATWG:
                 # WHATWG has no empty password, see _encode_url().
                 password = None
