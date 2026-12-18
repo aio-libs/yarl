@@ -108,7 +108,10 @@ and ``file:.//p`` is ``file:/p``. That follows :rfc:`3986#section-5.2.4`
 step by step: a ``..`` above the first segment of a path without a leading
 ``/`` leaves one, so ``urn:a/../b`` is ``urn:/b``. :meth:`URL.build`,
 :meth:`URL.with_path`, :meth:`URL.joinpath` and ``/`` do the same. WHATWG
-mode keeps the path of such a URL with a non-special scheme as is.
+mode keeps only the opaque, rootless path of such a URL with a non-special
+scheme as is; once the path starts with ``/``, its dot segments are removed
+in parsing and in :meth:`URL.build`, :meth:`URL.with_path`,
+:meth:`URL.joinpath`, ``/`` and :meth:`URL.with_scheme`.
 
 .. doctest::
 
@@ -116,10 +119,13 @@ mode keeps the path of such a URL with a non-special scheme as is.
    URL('file:/p', mode='rfc')
    >>> URL('urn:a/./b', mode='rfc'), URL('urn:a/./b')
    (URL('urn:a/b', mode='rfc'), URL('urn:a/./b'))
+   >>> URL('web+demo:/path/..//not-a-host/')
+   URL('web+demo:/.//not-a-host/')
 
 .. versionchanged:: 1.26
 
    RFC 3986 mode removes dot segments from a path without an authority.
+   WHATWG mode removes them from an absolute path with a scheme.
 
 For the special schemes other than ``file``, the default WHATWG mode reads
 the text after the scheme as the authority even without ``//``, skipping any
