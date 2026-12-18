@@ -1,0 +1,6 @@
+Rejected ``/``, ``?``, ``#``, a backslash, a tab and a newline in the host
+subcomponent of the ``authority`` argument of :meth:`yarl.URL.build`. The
+string parser keeps those characters out of a ``netloc``; nothing kept them
+out of an ``authority`` argument, so one of them survived into the
+``netloc`` and parsing ``str(url)`` back gave a different host than
+:attr:`yarl.URL.host` reported -- by :user:`Samin061`.
