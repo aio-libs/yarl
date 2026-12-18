@@ -1,0 +1,13 @@
+Checked the authority of a URL that :meth:`~yarl.URL.with_scheme`,
+:meth:`~yarl.URL.join` or a change of mode moves out of the default WHATWG
+mode, instead of keeping an authority that the target rejects. RFC 3986
+mode and a relative URL encode the host as a domain, so a host with ``"``,
+a backtick, ``{``, ``}`` or a ``%`` that starts no percent-encoded octet,
+which only a WHATWG domain or an opaque host can have, is now rejected with
+a :exc:`ValueError` as parsing rejects it, rather than rendered into a
+``str(url)`` that yarl itself cannot parse back. The ``%`` that WHATWG mode
+keeps in the userinfo is written as ``%25`` in RFC 3986 mode, as parsing
+writes it, and an authority that has userinfo or a port and no host, which
+only RFC 3986 mode keeps, is rejected under a scheme or a mode that needs
+a host
+-- by :user:`Samin061`.
