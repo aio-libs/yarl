@@ -1,6 +1,6 @@
 import pytest
 
-from yarl._path import normalize_path
+from yarl._path import normalize_path, normalize_path_segments
 
 PATHS = [
     # No dots
@@ -34,3 +34,9 @@ PATHS = [
 @pytest.mark.parametrize("original,expected", PATHS)
 def test_normalize_path(original: str, expected: str) -> None:
     assert normalize_path(original) == expected
+
+
+def test_normalize_path_segments_excess_parent_dirs() -> None:
+    assert normalize_path_segments(["..", "..", ".."]) == [""]
+    assert normalize_path_segments(["..", "a", "..", "..", "b"]) == ["b"]
+    assert normalize_path_segments(["a", "..", "b", ".."]) == [""]

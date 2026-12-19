@@ -1,0 +1,1 @@
+Replaced ``contextlib.suppress(IndexError)`` with an explicit emptiness check in ``normalize_path_segments()`` to speed up normalizing paths with ``..`` segments -- by :user:`Cassius-stack`.
