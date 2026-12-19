@@ -1,0 +1,1 @@
+Replaced ``contextlib.suppress(IndexError)`` with an explicit emptiness check in :func:`~yarl._path.normalize_path_segments` to speed up normalizing paths containing ``..`` segments -- by :user:`Cassius-stack`.
