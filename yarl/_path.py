@@ -1,7 +1,6 @@
 """Utilities for working with paths."""
 
 from collections.abc import Sequence
-from contextlib import suppress
 
 
 def normalize_path_segments(segments: Sequence[str]) -> list[str]:
@@ -14,7 +13,7 @@ def normalize_path_segments(segments: Sequence[str]) -> list[str]:
             # ignore any .. segments that would otherwise cause an
             # IndexError when popped from resolved_path if
             # resolving for rfc3986
-            with suppress(IndexError):
+            if resolved_path:
                 resolved_path.pop()
         elif seg != ".":
             resolved_path.append(seg)
