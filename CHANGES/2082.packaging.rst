@@ -1,0 +1,5 @@
+Moved the ``cibuildwheel`` configuration from :file:`pyproject.toml` to
+a standalone :file:`.cibuildwheel.toml`, which is also included in the
+source distribution. Building wheels with ``cibuildwheel`` now requires
+version 4.4.0 or newer for the file to be discovered automatically
+-- by :user:`aiolibsbot`.

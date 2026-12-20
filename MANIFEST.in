@@ -1,3 +1,4 @@
+include .cibuildwheel.toml
 include .coveragerc
 include pyproject.toml
 include pytest.ini
