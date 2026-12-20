@@ -212,30 +212,5 @@ select = [
   "PLC0415",
 ]
 
-# `build[uv]` makes cibuildwheel use `uv` for every venv it provisions,
-# both on the build side (passed to `python -m build` as `--installer=uv`)
-# and when materializing the test environment. uv resolves and installs
-# the wheel plus `requirements/test-cibuildwheel.txt` in roughly a second;
-# the previous pip-based path took noticeably longer per ABI and ran once
-# per matrix cell.
-[tool.cibuildwheel]
-build-frontend = "build[uv]"
-test-requires = "-r requirements/test-cibuildwheel.txt"
-test-command = 'pytest -v -m "not hypothesis" --no-cov {project}/tests'
-
-[tool.cibuildwheel.environment]
-COLOR = "yes"
-FORCE_COLOR = "1"
-MYPY_FORCE_COLOR = "1"
-PIP_BUILD_CONSTRAINT = "requirements/cython.txt"
-PIP_CONSTRAINT = "requirements/cython.txt"
-PRE_COMMIT_COLOR = "always"
-PY_COLORS = "1"
-UV_BUILD_CONSTRAINT = "requirements/cython.txt"
-UV_CONSTRAINT = "requirements/cython.txt"
-
-[tool.cibuildwheel.config-settings]
-pure-python = "false"
-
 [tool.codespell]
 ignore-words-list = "ccompiler"
