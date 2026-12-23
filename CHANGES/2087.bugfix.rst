@@ -1,4 +1,0 @@
-Fixed default port handling for URLs built with an uppercase scheme;
-``URL.build(scheme="HTTPS", host="example.com")`` now reports port
-443, and an explicit default port is removed from the rendered URL
--- by :user:`scar164`.
