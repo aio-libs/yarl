@@ -1968,6 +1968,12 @@ def test_with_suffix_replace() -> None:
     assert url2.raw_parts == ("/", "a.c")
 
 
+@pytest.mark.parametrize("raw_url", [".", "..", "a/.", "a/.."])
+def test_with_suffix_dot_segment(raw_url: str) -> None:
+    with pytest.raises(ValueError, match=r"^\. and \.\. values are forbidden$"):
+        URL(raw_url).with_suffix(".txt")
+
+
 # is_absolute
 
 
