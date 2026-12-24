@@ -661,6 +661,22 @@ def test_explicit_zero_port() -> None:
     assert url.port == 0
 
 
+def test_port_with_many_leading_zeros() -> None:
+    url = URL("http://example.com:" + "0" * 5000 + "80")
+    assert url.explicit_port == 80
+    assert url.port == 80
+
+
+def test_port_all_zeros_long() -> None:
+    url = URL("http://example.com:" + "0" * 5000)
+    assert url.explicit_port == 0
+
+
+def test_port_huge_digit_string_out_of_range() -> None:
+    with pytest.raises(ValueError, match="Port out of range 0-65535"):
+        URL("http://example.com:" + "9" * 5000)
+
+
 def test_explicit_port_for_explicit_port() -> None:
     url = URL("http://example.com:8888")
     assert 8888 == url.explicit_port
