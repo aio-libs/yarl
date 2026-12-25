@@ -111,17 +111,31 @@ def _make_get_str_query(
 
         if query is None:
             return None
-        if isinstance(query, (bytes, bytearray, memoryview)):
-            msg = "Invalid query type: bytes, bytearray and memoryview are forbidden"
-            raise TypeError(msg)
-        if not query and isinstance(query, (str, Mapping, Sequence)):
+        if type(query) is dict and not query:
             return ""
+        if not query:
+            # Fast path for the common empty containers; the ABC checks
+            # below are comparatively expensive on this hot path.
+            if type(query) in (str, list, tuple):
+                return ""
+            if isinstance(query, (bytes, bytearray, memoryview)):
+                msg = (
+                    "Invalid query type: bytes, bytearray and memoryview are forbidden"
+                )
+                raise TypeError(msg)
+            if isinstance(query, (str, Mapping, Sequence)):
+                return ""
+            # Other falsy values (0, False, ...) fall through to the
+            # invalid-type error below.
         if type(query) is dict:
             return get_str_query_from_sequence_iterable(query.items(), part_quoter)
         if type(query) is str or isinstance(query, str):
             return query_quoter(query)
         if isinstance(query, Mapping):
             return get_str_query_from_sequence_iterable(query.items(), part_quoter)
+        if isinstance(query, (bytes, bytearray, memoryview)):
+            msg = "Invalid query type: bytes, bytearray and memoryview are forbidden"
+            raise TypeError(msg)
         if isinstance(query, Sequence):
             # We don't expect sequence values if we're given a list of pairs
             # already; only mappings like builtin `dict` which can't have the
