@@ -2557,9 +2557,6 @@ class URL:
 
         if in_query is None:
             query = ""
-        elif isinstance(in_query, (bytes, bytearray, memoryview)):
-            msg = "Invalid query type: bytes, bytearray and memoryview are forbidden"
-            raise TypeError(msg)
         elif type(in_query) is dict and not in_query:
             query = self._query
         elif not in_query and (
@@ -2592,6 +2589,9 @@ class URL:
                     else QUERY_PART_QUOTER
                 ),
             )
+        elif isinstance(in_query, (bytes, bytearray, memoryview)):
+            msg = "Invalid query type: bytes, bytearray and memoryview are forbidden"
+            raise TypeError(msg)
         elif isinstance(in_query, Sequence):
             # We don't expect sequence values if we're given a list of pairs
             # already; only mappings like builtin `dict` which can't have the
