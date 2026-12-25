@@ -144,11 +144,6 @@ VALID = [
         id="3.2.1-colon-in-password",
         marks=diverges("':' in the password is percent-encoded"),
     ),
-    pytest.param(
-        "http://example.com:65536/",
-        id="3.2.3-port-no-upper-bound",
-        marks=diverges("ports above 65535 are rejected, port = *DIGIT"),
-    ),
 ]
 
 
@@ -170,6 +165,41 @@ NUMERIC_REG_NAME = [
 @pytest.mark.parametrize("url", NUMERIC_REG_NAME)
 def test_numeric_reg_name_round_trips(url: str) -> None:
     assert str(URL(url, mode="rfc")) == url
+
+
+# Section 3.2.3: the port is *DIGIT, so RFC 3986 mode has no upper bound,
+# while WHATWG mode rejects ports above 65535.
+PORT_NO_UPPER_BOUND = [
+    pytest.param("http://example.com:65536/", id="port-65536"),
+    pytest.param("http://f:999999/c", id="port-999999"),
+    pytest.param("non-special://f:999999/c", id="non-special-port-999999"),
+]
+
+
+@pytest.mark.parametrize("url", PORT_NO_UPPER_BOUND)
+def test_port_above_65535_round_trips_rfc_mode(url: str) -> None:
+    assert str(URL(url, mode="rfc")) == url
+
+
+def test_port_above_65535_values_rfc_mode() -> None:
+    url = URL("http://f:999999/c", mode="rfc")
+    assert url.port == 999999
+    assert url.explicit_port == 999999
+    assert str(url.with_port(999999)) == "http://f:999999/c"
+    assert str(url.with_port(80)) == "http://f/c"
+    assert (
+        str(URL.build(scheme="http", host="f", port=999999, mode="rfc"))
+        == "http://f:999999"
+    )
+    with pytest.raises(ValueError, match="port must be non-negative"):
+        url.with_port(-1)
+
+
+def test_port_above_65535_rejected_whatwg_mode() -> None:
+    with pytest.raises(ValueError, match="Port out of range 0-65535"):
+        URL("http://example.com:65536/")
+    with pytest.raises(ValueError, match="port must be between 0 and 65535"):
+        URL("http://f:81/c").with_port(65536)
 
 
 # Section 3.2.1: the userinfo can have every sub-delim, WHATWG

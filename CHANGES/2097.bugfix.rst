@@ -1,0 +1,3 @@
+Fixed RFC 3986 mode rejecting ports above 65535, which the port grammar
+allows without an upper bound
+-- by :user:`SHURIKA6`.
