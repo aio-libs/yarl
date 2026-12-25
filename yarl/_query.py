@@ -111,7 +111,10 @@ def _make_get_str_query(
 
         if query is None:
             return None
-        if not query:
+        if isinstance(query, (bytes, bytearray, memoryview)):
+            msg = "Invalid query type: bytes, bytearray and memoryview are forbidden"
+            raise TypeError(msg)
+        if not query and isinstance(query, (str, Mapping, Sequence)):
             return ""
         if type(query) is dict:
             return get_str_query_from_sequence_iterable(query.items(), part_quoter)
@@ -119,9 +122,6 @@ def _make_get_str_query(
             return query_quoter(query)
         if isinstance(query, Mapping):
             return get_str_query_from_sequence_iterable(query.items(), part_quoter)
-        if isinstance(query, (bytes, bytearray, memoryview)):
-            msg = "Invalid query type: bytes, bytearray and memoryview are forbidden"
-            raise TypeError(msg)
         if isinstance(query, Sequence):
             # We don't expect sequence values if we're given a list of pairs
             # already; only mappings like builtin `dict` which can't have the
