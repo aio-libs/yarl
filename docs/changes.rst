@@ -1,3 +1,7 @@
+.. spelling::
+
+   linters
+
 .. _yarl_changes:
 
 =========

@@ -9,7 +9,7 @@ repos:
   hooks:
   - id: check-merge-conflict
 - repo: https://github.com/astral-sh/ruff-pre-commit.git
-  rev: v0.16.10
+  rev: v0.17.8
   hooks:
   - id: ruff-check
     name: ruff check | PEP 517 backend
@@ -21,7 +21,7 @@ repos:
     files: ^packaging/pep517_backend/.+$
 
 - repo: https://github.com/astral-sh/ruff-pre-commit.git
-  rev: v0.16.10
+  rev: v0.17.8
   hooks:
   - id: ruff-check
     name: ruff check | yarl & tests
@@ -42,7 +42,7 @@ repos:
     exclude: ^packaging/pep517_backend/.+$
 
 - repo: https://github.com/astral-sh/ruff-pre-commit.git
-  rev: v0.16.10
+  rev: v0.17.8
   hooks:
   - id: ruff-format
     alias: ruff-format-first-pass
@@ -57,7 +57,7 @@ repos:
     files: ^packaging/pep517_backend/.+$
 
 - repo: https://github.com/astral-sh/ruff-pre-commit.git
-  rev: v0.16.10
+  rev: v0.17.8
   hooks:
   - id: ruff-format
     alias: ruff-format-second-pass
