@@ -28,6 +28,7 @@
 
 import os
 import re
+import sys
 from pathlib import Path
 
 PROJECT_ROOT_DIR = Path(__file__).parents[1].resolve()
@@ -41,6 +42,8 @@ if IS_RELEASE_ON_RTD:
 
 _docs_path = Path(__file__).parent
 _version_path = _docs_path / "../yarl/__init__.py"
+
+sys.path.insert(0, str(_docs_path / "_ext"))  # for in-tree extensions
 
 
 with _version_path.open() as fp:
@@ -72,15 +75,9 @@ extensions = [
     "sphinxcontrib.towncrier.ext",  # provides `towncrier-draft-entries` directive
     "myst_parser",  # extended markdown; https://pypi.org/project/myst-parser/
     "sphinx_issues",  # implements `:issue:`, `:pr:` and other GH-related roles
+    # In-tree extensions:
+    "spelling_stub_ext",  # auto-loads `sphinxcontrib.spelling` if installed
 ]
-
-
-try:
-    import sphinxcontrib.spelling  # noqa
-
-    extensions.append("sphinxcontrib.spelling")
-except ImportError:
-    pass
 
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),
