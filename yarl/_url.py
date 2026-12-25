@@ -2557,7 +2557,10 @@ class URL:
 
         if in_query is None:
             query = ""
-        elif not in_query:
+        elif isinstance(in_query, (bytes, bytearray, memoryview)):
+            msg = "Invalid query type: bytes, bytearray and memoryview are forbidden"
+            raise TypeError(msg)
+        elif not in_query and isinstance(in_query, (str, Mapping, Sequence)):
             query = self._query
         elif isinstance(in_query, Mapping):
             qm: MultiDict[QueryVariable] = MultiDict(self._parsed_query)
@@ -2581,9 +2584,6 @@ class URL:
                     else QUERY_PART_QUOTER
                 ),
             )
-        elif isinstance(in_query, (bytes, bytearray, memoryview)):
-            msg = "Invalid query type: bytes, bytearray and memoryview are forbidden"
-            raise TypeError(msg)
         elif isinstance(in_query, Sequence):
             # We don't expect sequence values if we're given a list of pairs
             # already; only mappings like builtin `dict` which can't have the
