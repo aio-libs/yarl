@@ -1,0 +1,4 @@
+The documentation now builds with ``.. spelling::`` directives even
+when ``sphinxcontrib-spelling`` isn't installed, thanks to an
+in-tree extension that stubs the directive out in that case
+-- steered by :user:`webknjaz`, typed by a robot that errs.
