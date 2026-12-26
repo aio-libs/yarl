@@ -1,5 +1,6 @@
 include .cibuildwheel.toml
 include .coveragerc
+include .ruff.toml
 include pyproject.toml
 include pytest.ini
 include tox.ini
