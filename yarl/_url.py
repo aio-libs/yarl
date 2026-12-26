@@ -836,8 +836,10 @@ def _encode_url(url_str: str, mode: Mode, backslashes: bool = True) -> "URL":
             cache["_join_path"] = path
             path = f"/{path}"
             empty |= EMPTY_AUTHORITY
-        if "." in path and (netloc or (mode is _WHATWG and scheme == "file")):
-            # "file:///a/../b" and "file:a/../b" are "file:///b".
+        if "." in path and (netloc or (mode is _WHATWG and scheme and path[:1] == "/")):
+            # "file:///a/../b" and "file:a/../b" are "file:///b". WHATWG mode
+            # also normalizes the absolute path of a URL with a scheme and no
+            # authority: "sc:/a/../b" has the path "/b".
             path = _normalize_path(path, scheme, mode)
         elif not scheme and not netloc:
             path = _encode_relative_scheme_colon(path)
@@ -1332,6 +1334,9 @@ class URL:
                 self._empty = EMPTY_AUTHORITY
             if "." in path:
                 path = normalize_file_path(path)
+        elif path and scheme and mode is _WHATWG and path[:1] == "/" and "." in path:
+            # As the parser does for a URL with a scheme and no authority.
+            path = _normalize_path(path, scheme, mode)
 
         if path and not self._scheme and not self._netloc and ":" in path:
             path = _encode_relative_colon(path, mode)
@@ -2176,9 +2181,14 @@ class URL:
         parsed.reverse()
         if not has_authority or not needs_normalize:
             path = "/".join(parsed)
-            if needs_normalize and self._scheme and self._mode is not _WHATWG:
-                # Without an authority, as the parser does in RFC 3986 mode.
-                path = remove_dot_segments(path)
+            if needs_normalize and self._scheme:
+                if self._mode is _WHATWG:
+                    if path[:1] == "/":
+                        # An absolute path is not opaque, as the parser has it.
+                        path = normalize_path(path)
+                else:
+                    # Without an authority, as the parser does in RFC 3986 mode.
+                    path = remove_dot_segments(path)
             return from_parts(
                 self._scheme,
                 netloc,
@@ -2234,10 +2244,21 @@ class URL:
                 self._mode,
                 self._empty,
             )
+        path = self._path
+        if (
+            lower_scheme
+            and self._mode is _WHATWG
+            and not netloc
+            and path[:1] == "/"
+            and "." in path
+        ):
+            # Moving a relative reference under a scheme makes its absolute
+            # path non-opaque, as the parser has it.
+            path = normalize_path(path)
         return from_parts(
             lower_scheme,
             netloc,
-            self._path,
+            path,
             self._query,
             self._fragment,
             self._mode,
@@ -2437,6 +2458,17 @@ class URL:
             path = _empty_path(self._scheme, self._mode)
         elif path[0] != "/":
             path = f"/{path}"
+        if (
+            not encoded
+            and self._scheme
+            and self._scheme != "file"
+            and self._mode is _WHATWG
+            and not netloc
+            and "." in path
+        ):
+            # with_path() always makes the path absolute; as the parser does
+            # for a URL with a scheme and no authority.
+            path = _normalize_path(path, self._scheme, self._mode)
         query = self._query if keep_query else ""
         fragment = self._fragment if keep_fragment else ""
         if empty := self._empty:
