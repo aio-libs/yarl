@@ -1202,12 +1202,12 @@ class URL:
                 '"query_string", and "fragment" args, use empty string instead.'
             )
 
-        if query:
+        if query is not None:
             # WHATWG mode keeps "\\" in the query and the fragment, as the
             # parser does.
             query_string = (get_str_query_whatwg if mode is _WHATWG else get_str_query)(
                 query
-            ) or ""
+            ) or query_string
 
         if encoded:
             return build_pre_encoded_url(
@@ -2557,50 +2557,57 @@ class URL:
 
         if in_query is None:
             query = ""
-        elif not in_query:
-            query = self._query
         elif isinstance(in_query, Mapping):
-            qm: MultiDict[QueryVariable] = MultiDict(self._parsed_query)
-            qm.update(in_query)
-            query = get_str_query_from_sequence_iterable(
-                qm.items(),
-                (
-                    WHATWG_QUERY_PART_QUOTER
-                    if self._mode is _WHATWG
-                    else QUERY_PART_QUOTER
-                ),
-            )
+            if not in_query:
+                query = self._query
+            else:
+                qm: MultiDict[QueryVariable] = MultiDict(self._parsed_query)
+                qm.update(in_query)
+                query = get_str_query_from_sequence_iterable(
+                    qm.items(),
+                    (
+                        WHATWG_QUERY_PART_QUOTER
+                        if self._mode is _WHATWG
+                        else QUERY_PART_QUOTER
+                    ),
+                )
         elif isinstance(in_query, str):
-            qstr: MultiDict[str] = MultiDict(self._parsed_query)
-            qstr.update(query_to_pairs(in_query))
-            query = get_str_query_from_iterable(
-                qstr.items(),
-                (
-                    WHATWG_QUERY_PART_QUOTER
-                    if self._mode is _WHATWG
-                    else QUERY_PART_QUOTER
-                ),
-            )
+            if not in_query:
+                query = self._query
+            else:
+                qstr: MultiDict[str] = MultiDict(self._parsed_query)
+                qstr.update(query_to_pairs(in_query))
+                query = get_str_query_from_iterable(
+                    qstr.items(),
+                    (
+                        WHATWG_QUERY_PART_QUOTER
+                        if self._mode is _WHATWG
+                        else QUERY_PART_QUOTER
+                    ),
+                )
         elif isinstance(in_query, (bytes, bytearray, memoryview)):
             msg = "Invalid query type: bytes, bytearray and memoryview are forbidden"
             raise TypeError(msg)
         elif isinstance(in_query, Sequence):
-            # We don't expect sequence values if we're given a list of pairs
-            # already; only mappings like builtin `dict` which can't have the
-            # same key pointing to multiple values are allowed to use
-            # `_query_seq_pairs`.
-            if TYPE_CHECKING:
-                in_query = cast(Sequence[tuple[str | istr, SimpleQuery]], in_query)
-            qs: MultiDict[SimpleQuery] = MultiDict(self._parsed_query)
-            qs.update(in_query)
-            query = get_str_query_from_iterable(
-                qs.items(),
-                (
-                    WHATWG_QUERY_PART_QUOTER
-                    if self._mode is _WHATWG
-                    else QUERY_PART_QUOTER
-                ),
-            )
+            if not in_query:
+                query = self._query
+            else:
+                # We don't expect sequence values if we're given a list of pairs
+                # already; only mappings like builtin `dict` which can't have the
+                # same key pointing to multiple values are allowed to use
+                # `_query_seq_pairs`.
+                if TYPE_CHECKING:
+                    in_query = cast(Sequence[tuple[str | istr, SimpleQuery]], in_query)
+                qs: MultiDict[SimpleQuery] = MultiDict(self._parsed_query)
+                qs.update(in_query)
+                query = get_str_query_from_iterable(
+                    qs.items(),
+                    (
+                        WHATWG_QUERY_PART_QUOTER
+                        if self._mode is _WHATWG
+                        else QUERY_PART_QUOTER
+                    ),
+                )
         else:
             raise TypeError(
                 "Invalid query type: only str, mapping or "
