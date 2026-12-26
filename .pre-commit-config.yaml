@@ -25,7 +25,7 @@ repos:
   hooks:
   - id: ruff-check
     name: ruff check | yarl & tests
-    # Uses the [tool.ruff] config in pyproject.toml. Enforces PLC0415
+    # Uses the config in .ruff.toml. Enforces PLC0415
     # (top-level imports) and `I` (import sorting, replacing isort).
     # Legitimate lazy imports must be opted in with `# noqa: PLC0415`
     # plus a comment. Runs before ruff-format because --fix is used.
@@ -38,7 +38,7 @@ repos:
   - id: ruff-format
     name: ruff format | yarl & tests
     # Replaces the standalone black hook. Defaults to a black-compatible
-    # 88-column style; no [tool.ruff.format] overrides in pyproject.toml.
+    # 88-column style; no [format] overrides in .ruff.toml.
     exclude: ^packaging/pep517_backend/.+$
 
 - repo: https://github.com/astral-sh/ruff-pre-commit.git
