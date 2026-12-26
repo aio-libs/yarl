@@ -2393,8 +2393,12 @@ class URL:
         if port is not None:
             if isinstance(port, bool) or not isinstance(port, int):
                 raise TypeError(f"port should be int or None, got {type(port)}")
-            if not (0 <= port <= 65535):
-                raise ValueError(f"port must be between 0 and 65535, got {port}")
+            if self._mode is _WHATWG:
+                if not (0 <= port <= 65535):
+                    raise ValueError(f"port must be between 0 and 65535, got {port}")
+            elif port < 0:
+                # RFC 3986 defines the port as *DIGIT, without an upper bound.
+                raise ValueError(f"port must be non-negative, got {port}")
         if not (netloc := self._netloc):
             raise ValueError("port replacement is not allowed for relative URLs")
         encoded_host = self.host_subcomponent or ""
