@@ -5,8 +5,8 @@ from cpython.pyport cimport PY_SSIZE_T_MAX
 from cpython.unicode cimport (
     Py_UCS1,
     Py_UCS2,
+    PyUnicode_1BYTE_DATA,
     PyUnicode_DATA,
-    PyUnicode_DecodeASCII,
     PyUnicode_1BYTE_KIND,
     PyUnicode_2BYTE_KIND,
     PyUnicode_4BYTE_KIND,
@@ -14,9 +14,10 @@ from cpython.unicode cimport (
     PyUnicode_FromKindAndData,
     PyUnicode_GET_LENGTH,
     PyUnicode_KIND,
+    PyUnicode_New,
     PyUnicode_READ,
 )
-from libc.stdint cimport uint8_t, uint64_t
+from libc.stdint cimport int8_t, uint8_t, uint64_t
 from libc.string cimport memcpy, memset
 
 from string import ascii_letters, digits
@@ -28,7 +29,9 @@ cdef str ALLOWED = UNRESERVED + SUB_DELIMS_WITHOUT_QS
 cdef str QS = '+&=;'
 
 cdef enum:
+    # Output buffer on the stack for _Quoter, longer inputs use the heap
     BUF_SIZE = 8 * 1024  # 8KiB
+    BYTE_TABLE_SIZE = 256  # one entry per Py_UCS1 code point
 
     ASCII_LIMIT = 0x80  # code points below this are ASCII
     # Bitmaps with one bit per ASCII character
@@ -82,6 +85,14 @@ cdef enum:
     REPLACEMENT_CHARACTER = 0xFFFD
 
 
+cdef char HEX_PAIRS[BYTE_TABLE_SIZE * PCT_HEX_LEN]
+cdef int8_t HEX_VALUE[ASCII_LIMIT]
+cdef uint8_t ALLOWED_TABLE[ASCII_TABLE_SIZE]
+cdef uint8_t ALLOWED_NOTQS_TABLE[ASCII_TABLE_SIZE]
+cdef uint8_t ALLOWED_BYTES[BYTE_TABLE_SIZE]
+cdef uint8_t ALLOWED_NOTQS_BYTES[BYTE_TABLE_SIZE]
+
+
 cdef inline Py_UCS4 _to_hex(uint8_t v) noexcept:
     if v < HEX_LETTER_VALUE:
         return <Py_UCS4>(v + ord('0'))
@@ -89,12 +100,8 @@ cdef inline Py_UCS4 _to_hex(uint8_t v) noexcept:
 
 
 cdef inline int _from_hex(Py_UCS4 v) noexcept:
-    if '0' <= v <= '9':
-        return <int>v - ord('0')
-    if 'A' <= v <= 'F':
-        return <int>v - ord('A') + HEX_LETTER_VALUE
-    if 'a' <= v <= 'f':
-        return <int>v - ord('a') + HEX_LETTER_VALUE
+    if v < ASCII_LIMIT:
+        return HEX_VALUE[v]
     return -1
 
 
@@ -126,10 +133,6 @@ cdef inline long _restore_ch(Py_UCS4 d1, Py_UCS4 d2) noexcept:
     return digit1 << HEX_DIGIT_BITS | digit2
 
 
-cdef uint8_t ALLOWED_TABLE[ASCII_TABLE_SIZE]
-cdef uint8_t ALLOWED_NOTQS_TABLE[ASCII_TABLE_SIZE]
-
-
 cdef inline bint bit_at(uint8_t array[], uint64_t ch) noexcept:
     return array[ch >> BYTE_BITS_SHIFT] & (1 << (ch & BYTE_BIT_MASK))
 
@@ -138,15 +141,32 @@ cdef inline void set_bit(uint8_t array[], uint64_t ch) noexcept:
     array[ch >> BYTE_BITS_SHIFT] |= (1 << (ch & BYTE_BIT_MASK))
 
 
+memset(HEX_VALUE, -1, sizeof(HEX_VALUE))
+for i in range(10):
+    HEX_VALUE[ord('0') + i] = i
+for i in range(6):
+    HEX_VALUE[ord('A') + i] = i + HEX_LETTER_VALUE
+    HEX_VALUE[ord('a') + i] = i + HEX_LETTER_VALUE
+
+cdef const char *HEX_CHARS = "0123456789ABCDEF"
+for i in range(BYTE_TABLE_SIZE):
+    HEX_PAIRS[i * PCT_HEX_LEN] = HEX_CHARS[i >> HEX_DIGIT_BITS]
+    HEX_PAIRS[i * PCT_HEX_LEN + 1] = HEX_CHARS[i & HEX_DIGIT_MASK]
+
 memset(ALLOWED_TABLE, 0, sizeof(ALLOWED_TABLE))
 memset(ALLOWED_NOTQS_TABLE, 0, sizeof(ALLOWED_NOTQS_TABLE))
+memset(ALLOWED_BYTES, 0, sizeof(ALLOWED_BYTES))
+memset(ALLOWED_NOTQS_BYTES, 0, sizeof(ALLOWED_NOTQS_BYTES))
 
 for i in range(ASCII_LIMIT):
     if chr(i) in ALLOWED:
         set_bit(ALLOWED_TABLE, i)
         set_bit(ALLOWED_NOTQS_TABLE, i)
+        ALLOWED_BYTES[i] = 1
+        ALLOWED_NOTQS_BYTES[i] = 1
     if chr(i) in QS:
         set_bit(ALLOWED_NOTQS_TABLE, i)
+        ALLOWED_NOTQS_BYTES[i] = 1
 
 # ----------------- writer ---------------------------
 
@@ -158,7 +178,7 @@ cdef struct Writer:
     bint changed
 
 
-cdef inline void _init_writer(Writer* writer, char* buf):
+cdef inline void _init_writer(Writer* writer, char* buf) noexcept:
     writer.buf = buf
     writer.heap_allocated_buf = False
     writer.size = BUF_SIZE
@@ -166,7 +186,7 @@ cdef inline void _init_writer(Writer* writer, char* buf):
     writer.changed = 0
 
 
-cdef inline void _release_writer(Writer* writer):
+cdef inline void _release_writer(Writer* writer) noexcept:
     if writer.heap_allocated_buf:
         PyMem_Free(writer.buf)
 
@@ -185,99 +205,201 @@ cdef inline bint _completes_kept_pct(Writer* writer, Py_UCS4 ch) noexcept:
     )
 
 
-cdef inline int _write_char(Writer* writer, Py_UCS4 ch, bint changed):
-    cdef char * buf
-    cdef Py_ssize_t size
+cdef int _writer_grow(Writer* writer, Py_ssize_t extra) except -1:
+    cdef char *buf
+    cdef Py_ssize_t needed
+    cdef Py_ssize_t new_size
 
-    if writer.pos == writer.size:
-        # reallocate
-        size = writer.size + BUF_SIZE
-        if not writer.heap_allocated_buf:
-            buf = <char*>PyMem_Malloc(size)
-            if buf == NULL:
-                PyErr_NoMemory()
-                return -1
-            memcpy(buf, writer.buf, writer.size)
-            writer.heap_allocated_buf = True
-        else:
-            buf = <char*>PyMem_Realloc(writer.buf, size)
-            if buf == NULL:
-                PyErr_NoMemory()
-                return -1
-        writer.buf = buf
-        writer.size = size
-    writer.buf[writer.pos] = <char>ch
-    writer.pos += 1
-    writer.changed |= changed
+    if extra > PY_SSIZE_T_MAX - writer.pos:
+        PyErr_NoMemory()
+        return -1
+    needed = writer.pos + extra
+    if writer.size <= PY_SSIZE_T_MAX // 2 and writer.size * 2 > needed:
+        new_size = writer.size * 2
+    else:
+        new_size = needed
+
+    if not writer.heap_allocated_buf:
+        buf = <char*>PyMem_Malloc(new_size)
+        if buf == NULL:
+            PyErr_NoMemory()
+            return -1
+        if writer.pos > 0:
+            memcpy(buf, writer.buf, writer.pos)
+        writer.heap_allocated_buf = True
+    else:
+        buf = <char*>PyMem_Realloc(writer.buf, new_size)
+        if buf == NULL:
+            PyErr_NoMemory()
+            return -1
+    writer.buf = buf
+    writer.size = new_size
     return 0
 
 
-cdef inline int _write_pct(Writer* writer, uint8_t ch, bint changed):
-    if _write_char(writer, '%', changed) < 0:
-        return -1
-    if _write_char(writer, _to_hex(<uint8_t>ch >> HEX_DIGIT_BITS), changed) < 0:
-        return -1
-    return _write_char(writer, _to_hex(<uint8_t>ch & HEX_DIGIT_MASK), changed)
+cdef inline int _writer_reserve(Writer* writer, Py_ssize_t extra) except -1:
+    if writer.size - writer.pos < extra:
+        return _writer_grow(writer, extra)
+    return 0
 
 
-cdef inline int _write_utf8(Writer* writer, Py_UCS4 symbol):
+cdef inline void _write_byte_unchecked(Writer* writer, char ch) noexcept:
+    writer.buf[writer.pos] = ch
+    writer.pos += 1
+
+
+cdef inline void _write_pct_unchecked(Writer* writer, uint8_t ch) noexcept:
+    cdef char *out = writer.buf + writer.pos
+    cdef Py_ssize_t offset = (<Py_ssize_t>ch) * PCT_HEX_LEN
+    out[0] = b'%'
+    memcpy(out + 1, HEX_PAIRS + offset, PCT_HEX_LEN)
+    writer.pos += PCT_ESCAPE_LEN
+
+
+cdef inline Py_ssize_t _find_unsafe(
+    const uint8_t *safe_table,
+    int kind,
+    const void *data,
+    Py_ssize_t idx,
+    Py_ssize_t length,
+) noexcept:
+    cdef const Py_UCS1 *p1
+    cdef const Py_UCS2 *p2
+    cdef const Py_UCS4 *p4
+    cdef Py_UCS4 ch
+
+    if kind == PyUnicode_1BYTE_KIND:
+        p1 = <const Py_UCS1*>data
+        while idx + 4 <= length and (
+            safe_table[p1[idx]]
+            & safe_table[p1[idx + 1]]
+            & safe_table[p1[idx + 2]]
+            & safe_table[p1[idx + 3]]
+        ):
+            idx += 4
+        while idx < length and safe_table[p1[idx]]:
+            idx += 1
+        return idx
+    if kind == PyUnicode_2BYTE_KIND:
+        p2 = <const Py_UCS2*>data
+        while idx < length:
+            ch = p2[idx]
+            if ch >= ASCII_LIMIT or not safe_table[ch]:
+                break
+            idx += 1
+        return idx
+    p4 = <const Py_UCS4*>data
+    while idx < length:
+        ch = p4[idx]
+        if ch >= ASCII_LIMIT or not safe_table[ch]:
+            break
+        idx += 1
+    return idx
+
+
+cdef inline int _write_ascii_slice(
+    Writer* writer,
+    int kind,
+    const void *data,
+    Py_ssize_t start,
+    Py_ssize_t end,
+) except -1:
+    cdef Py_ssize_t run_len = end - start
+    cdef char *out
+    cdef Py_ssize_t i
+    cdef const Py_UCS1 *src1
+    cdef const Py_UCS2 *src2
+    cdef const Py_UCS4 *src4
+
+    _writer_reserve(writer, run_len)
+    out = writer.buf + writer.pos
+    if kind == PyUnicode_1BYTE_KIND:
+        src1 = <const Py_UCS1*>data + start
+        if run_len < 16:
+            for i in range(run_len):
+                out[i] = <char>src1[i]
+        else:
+            memcpy(out, src1, run_len)
+    elif kind == PyUnicode_2BYTE_KIND:
+        src2 = <const Py_UCS2*>data + start
+        for i in range(run_len):
+            out[i] = <char>src2[i]
+    else:
+        src4 = <const Py_UCS4*>data + start
+        for i in range(run_len):
+            out[i] = <char>src4[i]
+    writer.pos += run_len
+    return 0
+
+
+cdef inline str _ascii_from_buffer(const char *buf, Py_ssize_t length):
+    cdef str res = PyUnicode_New(length, ASCII_LIMIT - 1)
+    if length > 0:
+        memcpy(PyUnicode_1BYTE_DATA(res), buf, length)
+    return res
+
+
+cdef inline int _write_utf8(Writer* writer, Py_UCS4 symbol) except -1:
     cdef uint64_t utf = <uint64_t> symbol
 
     if utf < ASCII_LIMIT:
-        return _write_pct(writer, <uint8_t>utf, True)
+        _writer_reserve(writer, PCT_ESCAPE_LEN)
+        _write_pct_unchecked(writer, <uint8_t>utf)
+        writer.changed = 1
+        return 0
     if utf < UTF8_2BYTE_LIMIT:
-        if _write_pct(
-            writer, <uint8_t>(UTF8_LEAD2_MARKER | (utf >> UTF8_CONT_BITS)), True
-        ) < 0:
-            return -1
-        return _write_pct(
-            writer, <uint8_t>(UTF8_CONT_MARKER | (utf & UTF8_CONT_PAYLOAD)), True
+        _writer_reserve(writer, 2 * PCT_ESCAPE_LEN)
+        _write_pct_unchecked(
+            writer, <uint8_t>(UTF8_LEAD2_MARKER | (utf >> UTF8_CONT_BITS))
         )
+        _write_pct_unchecked(
+            writer, <uint8_t>(UTF8_CONT_MARKER | (utf & UTF8_CONT_PAYLOAD))
+        )
+        writer.changed = 1
+        return 0
     if _is_surrogate(symbol):
         # lone surrogate; invalid in UTF-8 so it is dropped, matching the
         # pure-Python quoter's errors="ignore" encode. Mark the writer as
         # changed so _do_quote returns the surrogate-free buffer rather than
         # the untouched input string.
-        writer.changed = True
+        writer.changed = 1
         return 0
     if utf < UTF8_3BYTE_LIMIT:
-        if _write_pct(
-            writer, <uint8_t>(UTF8_LEAD3_MARKER | (utf >> 2 * UTF8_CONT_BITS)), True
-        ) < 0:
-            return -1
-        if _write_pct(
+        _writer_reserve(writer, 3 * PCT_ESCAPE_LEN)
+        _write_pct_unchecked(
+            writer, <uint8_t>(UTF8_LEAD3_MARKER | (utf >> 2 * UTF8_CONT_BITS))
+        )
+        _write_pct_unchecked(
             writer,
             <uint8_t>(UTF8_CONT_MARKER | ((utf >> UTF8_CONT_BITS) & UTF8_CONT_PAYLOAD)),
-            True,
-        ) < 0:
-            return -1
-        return _write_pct(
-            writer, <uint8_t>(UTF8_CONT_MARKER | (utf & UTF8_CONT_PAYLOAD)), True
         )
+        _write_pct_unchecked(
+            writer, <uint8_t>(UTF8_CONT_MARKER | (utf & UTF8_CONT_PAYLOAD))
+        )
+        writer.changed = 1
+        return 0
     if utf > MAX_CODE_POINT:
         # symbol is too large
         return 0
-    if _write_pct(
-        writer, <uint8_t>(UTF8_LEAD4_MARKER | (utf >> 3 * UTF8_CONT_BITS)), True
-    ) < 0:
-        return -1
-    if _write_pct(
+    _writer_reserve(writer, 4 * PCT_ESCAPE_LEN)
+    _write_pct_unchecked(
+        writer, <uint8_t>(UTF8_LEAD4_MARKER | (utf >> 3 * UTF8_CONT_BITS))
+    )
+    _write_pct_unchecked(
         writer,
         <uint8_t>(
             UTF8_CONT_MARKER | ((utf >> 2 * UTF8_CONT_BITS) & UTF8_CONT_PAYLOAD)
         ),
-        True,
-    ) < 0:
-        return -1
-    if _write_pct(
+    )
+    _write_pct_unchecked(
         writer,
         <uint8_t>(UTF8_CONT_MARKER | ((utf >> UTF8_CONT_BITS) & UTF8_CONT_PAYLOAD)),
-        True,
-    ) < 0:
-        return -1
-    return _write_pct(
-        writer, <uint8_t>(UTF8_CONT_MARKER | (utf & UTF8_CONT_PAYLOAD)), True
     )
+    _write_pct_unchecked(
+        writer, <uint8_t>(UTF8_CONT_MARKER | (utf & UTF8_CONT_PAYLOAD))
+    )
+    writer.changed = 1
+    return 0
 
 
 # --------------------- end writer --------------------------
@@ -288,8 +410,10 @@ cdef class _Quoter:
     cdef bint _requote
     cdef bint _keep_invalid_pct
 
-    cdef uint8_t _safe_table[ASCII_TABLE_SIZE]
-    cdef uint8_t _protected_table[ASCII_TABLE_SIZE]
+    # Entries 128..255 stay 0 so Py_UCS1 bytes can index directly without a
+    # range check.
+    cdef uint8_t _safe_table[BYTE_TABLE_SIZE]
+    cdef uint8_t _protected_table[ASCII_LIMIT]
 
     def __init__(
             self, *, str safe='', str protected='', bint qs=False, bint requote=True,
@@ -307,32 +431,32 @@ cdef class _Quoter:
 
         if not self._qs:
             memcpy(self._safe_table,
-                   ALLOWED_NOTQS_TABLE,
+                   ALLOWED_NOTQS_BYTES,
                    sizeof(self._safe_table))
         else:
             memcpy(self._safe_table,
-                   ALLOWED_TABLE,
+                   ALLOWED_BYTES,
                    sizeof(self._safe_table))
         for ch in safe:
             if ord(ch) >= ASCII_LIMIT:
                 raise ValueError("Only safe symbols with ORD < 128 are allowed")
-            set_bit(self._safe_table, ch)
+            self._safe_table[ch] = 1
 
         memset(self._protected_table, 0, sizeof(self._protected_table))
         for ch in protected:
             if ord(ch) >= ASCII_LIMIT:
                 raise ValueError("Only safe symbols with ORD < 128 are allowed")
-            set_bit(self._safe_table, ch)
-            set_bit(self._protected_table, ch)
+            self._safe_table[ch] = 1
+            self._protected_table[ch] = 1
 
         # Protected characters are in the safe table too. A safe '%' would be
         # left alone while requoting decodes '%XX', and a safe ' ' would be
         # left alone while qs turns it into '+'
-        if self._requote and bit_at(self._safe_table, c'%'):
+        if self._requote and self._safe_table[c'%']:
             raise ValueError(
                 "safe and protected cannot contain '%' when requote is enabled"
             )
-        if self._qs and bit_at(self._safe_table, c' '):
+        if self._qs and self._safe_table[c' ']:
             raise ValueError(
                 "safe and protected cannot contain ' ' when qs is enabled"
             )
@@ -348,32 +472,17 @@ cdef class _Quoter:
         return self._do_quote_or_skip(<str>val)
 
     cdef str _do_quote_or_skip(self, str val):
-        cdef char[BUF_SIZE] buffer
-        cdef Py_UCS4 ch
         cdef Py_ssize_t length = PyUnicode_GET_LENGTH(val)
-        cdef Py_ssize_t idx = length
-        cdef bint must_quote = 0
-        cdef Writer writer
         cdef int kind = PyUnicode_KIND(val)
         cdef const void *data = PyUnicode_DATA(val)
+        cdef Py_ssize_t idx = _find_unsafe(self._safe_table, kind, data, 0, length)
 
         # If everything in the string is in the safe
         # table and all ASCII, we can skip quoting
-        while idx:
-            idx -= 1
-            ch = PyUnicode_READ(kind, data, idx)
-            if ch >= ASCII_LIMIT or not bit_at(self._safe_table, ch):
-                must_quote = 1
-                break
-
-        if not must_quote:
+        if idx == length:
             return val
 
-        _init_writer(&writer, &buffer[0])
-        try:
-            return self._do_quote(<str>val, length, kind, data, &writer)
-        finally:
-            _release_writer(&writer)
+        return self._do_quote(val, length, kind, data, idx)
 
     cdef str _do_quote(
         self,
@@ -381,78 +490,124 @@ cdef class _Quoter:
         Py_ssize_t length,
         int kind,
         const void *data,
-        Writer *writer
+        Py_ssize_t idx,
     ):
+        cdef char[BUF_SIZE] buffer
+        cdef Writer writer
         cdef Py_UCS4 ch
         cdef Py_UCS4 d1
         cdef Py_UCS4 d2
         cdef long chl
-        cdef int changed
         cdef bint surrogate_skipped
-        cdef Py_ssize_t idx = 0
         cdef Py_ssize_t pos1
         cdef Py_ssize_t pos2
+        cdef Py_ssize_t run_end
+        cdef const Py_UCS1 *p1 = (
+            <const Py_UCS1*>data if kind == PyUnicode_1BYTE_KIND else NULL
+        )
 
-        while idx < length:
-            ch = PyUnicode_READ(kind, data, idx)
-            idx += 1
-            if ch == '%' and self._requote:
-                # Lone surrogates are dropped (see _skip_surrogates), so look
-                # through them for the two hex digits of the "%XX" escape; this
-                # keeps the C quoter consistent with the pure-Python backend,
-                # which strips surrogates before scanning.
-                pos1 = _skip_surrogates(kind, data, idx, length)
-                pos2 = _skip_surrogates(kind, data, pos1 + 1, length)
-                if pos2 < length:
-                    d1 = PyUnicode_READ(kind, data, pos1)
-                    d2 = PyUnicode_READ(kind, data, pos2)
-                    chl = _restore_ch(d1, d2)
+        _init_writer(&writer, &buffer[0])
+        try:
+            if length > BUF_SIZE:
+                _writer_reserve(&writer, length)
+            if idx > 0:
+                _write_ascii_slice(&writer, kind, data, 0, idx)
+
+            while idx < length:
+                if p1 != NULL:
+                    ch = p1[idx]
                 else:
-                    chl = -1
-                if chl != -1:
-                    ch = <Py_UCS4>chl
-                    surrogate_skipped = pos1 != idx or pos2 != pos1 + 1
-                    idx = pos2 + 1
-                    if ch < ASCII_LIMIT:
-                        if bit_at(self._protected_table, ch):
-                            if _write_pct(writer, ch, True) < 0:
-                                raise
-                            continue
-
-                        if bit_at(self._safe_table, ch) and not (
-                            self._keep_invalid_pct
-                            and _completes_kept_pct(writer, ch)
+                    ch = PyUnicode_READ(kind, data, idx)
+                idx += 1
+                if ch == '%' and self._requote:
+                    if p1 != NULL:
+                        if idx + 1 < length:
+                            d1 = p1[idx]
+                            d2 = p1[idx + 1]
+                            chl = _restore_ch(d1, d2)
+                        else:
+                            chl = -1
+                        surrogate_skipped = False
+                        pos2 = idx + 1
+                    else:
+                        # Lone surrogates are dropped (see _skip_surrogates), so look
+                        # through them for the two hex digits of the "%XX" escape; this
+                        # keeps the C quoter consistent with the pure-Python backend,
+                        # which strips surrogates before scanning.
+                        pos1 = _skip_surrogates(kind, data, idx, length)
+                        pos2 = _skip_surrogates(kind, data, pos1 + 1, length)
+                        if pos2 < length:
+                            d1 = PyUnicode_READ(kind, data, pos1)
+                            d2 = PyUnicode_READ(kind, data, pos2)
+                            chl = _restore_ch(d1, d2)
+                        else:
+                            chl = -1
+                        surrogate_skipped = pos1 != idx or pos2 != pos1 + 1
+                    if chl != -1:
+                        ch = <Py_UCS4>chl
+                        idx = pos2 + 1
+                        if (
+                            ch < ASCII_LIMIT
+                            and not self._protected_table[ch]
+                            and self._safe_table[ch]
+                            and not (
+                                self._keep_invalid_pct
+                                and _completes_kept_pct(&writer, ch)
+                            )
                         ):
-                            if _write_char(writer, ch, True) < 0:
-                                raise
-                            continue
+                            _writer_reserve(&writer, 1)
+                            _write_byte_unchecked(&writer, <char>ch)
+                            writer.changed = 1
+                        else:
+                            _writer_reserve(&writer, PCT_ESCAPE_LEN)
+                            _write_pct_unchecked(&writer, <uint8_t>ch)
+                            if (
+                                surrogate_skipped
+                                or _is_lower_hex(d1)
+                                or _is_lower_hex(d2)
+                            ):
+                                writer.changed = 1
+                    elif self._keep_invalid_pct:
+                        _writer_reserve(&writer, 1)
+                        _write_byte_unchecked(&writer, b'%')
+                    else:
+                        _writer_reserve(&writer, PCT_ESCAPE_LEN)
+                        _write_pct_unchecked(&writer, b'%')
+                        writer.changed = 1
+                elif self._qs and ch == ' ':
+                    _writer_reserve(&writer, 1)
+                    _write_byte_unchecked(&writer, b'+')
+                    writer.changed = 1
+                else:
+                    _write_utf8(&writer, ch)
 
-                    changed = (surrogate_skipped or
-                               _is_lower_hex(d1) or _is_lower_hex(d2))
-                    if _write_pct(writer, ch, changed) < 0:
-                        raise
-                    continue
-                if self._keep_invalid_pct:
-                    if _write_char(writer, ch, False) < 0:
-                        raise
-                    continue
+                if idx < length:
+                    if p1 != NULL:
+                        if self._safe_table[p1[idx]]:
+                            run_end = _find_unsafe(
+                                self._safe_table,
+                                PyUnicode_1BYTE_KIND,
+                                data,
+                                idx + 1,
+                                length,
+                            )
+                            _write_ascii_slice(
+                                &writer, PyUnicode_1BYTE_KIND, data, idx, run_end
+                            )
+                            idx = run_end
+                    else:
+                        run_end = _find_unsafe(
+                            self._safe_table, kind, data, idx, length
+                        )
+                        if run_end > idx:
+                            _write_ascii_slice(&writer, kind, data, idx, run_end)
+                            idx = run_end
 
-            if self._write(writer, ch) < 0:
-                raise
-
-        if not writer.changed:
-            return val
-        return PyUnicode_DecodeASCII(writer.buf, writer.pos, "strict")
-
-    cdef inline int _write(self, Writer *writer, Py_UCS4 ch):
-        if self._qs:
-            if ch == ' ':
-                return _write_char(writer, '+', True)
-
-        if ch < ASCII_LIMIT and bit_at(self._safe_table, ch):
-            return _write_char(writer, ch, False)
-
-        return _write_utf8(writer, ch)
+            if not writer.changed:
+                return val
+            return _ascii_from_buffer(writer.buf, writer.pos)
+        finally:
+            _release_writer(&writer)
 
 
 cdef inline Py_ssize_t _utf8_sequence_length(uint8_t lead) noexcept:
