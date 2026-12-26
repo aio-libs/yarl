@@ -2756,6 +2756,8 @@ class URL:
         name = self.raw_name
         if not name:
             raise ValueError(f"{self!r} has an empty name")
+        if name in (".", ".."):
+            raise ValueError(". and .. values are forbidden")
         old_suffix = self.raw_suffix
         suffix = PATH_QUOTER(suffix)
         name = name + suffix if not old_suffix else name[: -len(old_suffix)] + suffix
