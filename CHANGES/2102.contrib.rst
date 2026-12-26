@@ -1,0 +1,3 @@
+The Ruff configuration moved from ``pyproject.toml`` into a standalone
+``.ruff.toml``, with no change to the enforced rules
+-- steered by :user:`webknjaz`, typed by a robot that errs.
