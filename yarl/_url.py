@@ -134,6 +134,15 @@ NOT_REG_NAME = re.compile(
 _WHATWG_ONLY_HOST_RE = re.compile(r'["`{}]')
 # NOT_REG_NAME with those characters allowed.
 _NOT_WHATWG_DOMAIN_RE = re.compile(r"[^a-z0-9\-._~!$&'()*+,;=%\"`{}]|%(?![0-9a-f]{2})")
+# Percent-encodings with at least one lowercase hex digit; RFC 3986 sections
+# 2.1 and 6.2.2.1 normalize percent-encoded hex digits to uppercase.
+_HOST_PCT_HEX_RE = re.compile(r"%(?:[0-9A-F][a-f]|[a-f][0-9A-Fa-f])")
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+
+
+def _upper_match(match: re.Match[str]) -> str:
+    return match[0].upper()
+
 
 # Invisible default-ignorable / format code points that must not appear in a
 # host (soft hyphen, zero-width space, word joiner, bidi controls, variation
@@ -3891,6 +3900,8 @@ def _encode_host(
             # LRU to keep the cache size small
             host = ip.compressed
             if ip.version == 6:
+                if sep and "%" in zone:
+                    zone = _HOST_PCT_HEX_RE.sub(_upper_match, zone)
                 # RFC 3986 keeps an IPv6 address as written, lowercased per
                 # section 6.2.2.1; WHATWG serializes it compressed, which is
                 # the WHATWG host here, see _whatwg_special_host().
@@ -3899,9 +3910,14 @@ def _encode_host(
                     return f"[{written}{sep}{zone}]", host, False
             elif sep:
                 # WHATWG has no zone identifiers: "%" after an IPv4 address
-                # is percent-encoding in the host.
-                host = f"{host}{sep}{zone}"
-                return host, _whatwg_decoded_host(host), False
+                # is percent-encoding in the host. Decode WHATWG from the
+                # original string before lowercasing so Unicode case folding
+                # (e.g. Greek Σ -> ς) cannot alter IDNA mapping.
+                raw = f"{host}{sep}{zone}"
+                whatwg_host = _whatwg_decoded_host(raw)
+                lowered = raw.lower() if raw.isascii() else raw.translate(_ASCII_LOWER)
+                host = _HOST_PCT_HEX_RE.sub(_upper_match, lowered)
+                return host, whatwg_host, False
             return host, host, False
 
     # IDNA encoding is slow, skip it for ASCII-only strings
@@ -3933,6 +3949,7 @@ def _encode_host(
             # domain, RFC 3986 rejects them, see _rfc_host_error().
             not_rfc = True
         if "%" in host:
+            host = _HOST_PCT_HEX_RE.sub(_upper_match, host)
             return host, _whatwg_decoded_host(host), not_rfc
         return host, host and _whatwg_numeric_host(host), not_rfc
 
@@ -3994,7 +4011,11 @@ def _encode_host(
     # IDNA can map a code point to "%", like the fullwidth percent sign
     # U+FF05, which WHATWG then rejects.
     if "%" in encoded:
-        return encoded, _whatwg_decoded_host(host), not_rfc
+        return (
+            _HOST_PCT_HEX_RE.sub(_upper_match, encoded),
+            _whatwg_decoded_host(host),
+            not_rfc,
+        )
     return encoded, _whatwg_numeric_host(encoded), not_rfc
 
 

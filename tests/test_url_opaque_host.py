@@ -11,7 +11,7 @@ from yarl import URL, Mode
         ("sc://faß.ExAmPlE/", "sc://fa%C3%9F.ExAmPlE/", "sc://xn--fa-hia.example/"),
         ("sc://ñ.test/", "sc://%C3%B1.test/", "sc://xn--ida.test/"),
         ("sc://ñ", "sc://%C3%B1", "sc://xn--ida"),
-        ("sc://H%4fSt/p", "sc://H%4fSt/p", "sc://h%4fst/p"),
+        ("sc://H%4fSt/p", "sc://H%4fSt/p", "sc://h%4Fst/p"),
         ("sc://u:p@ÑA:1/", "sc://u:p@%C3%91A:1/", "sc://u:p@xn--a-qga:1/"),
         ("sc://[::1]/", "sc://[::1]/", "sc://[::1]/"),
         ("sc://1.2.3.4/", "sc://1.2.3.4/", "sc://1.2.3.4/"),

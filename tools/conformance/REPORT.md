@@ -220,14 +220,14 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | characters outside the RFC 3986+3987 grammar | `\\a` | `foo://foo/a` | `foo://foo/\\a` | `foo://foo/\\a` | *failure* | *failure* |
 | characters outside the RFC 3986+3987 grammar | `data:text/plain,test#<foo> <bar>` | *none* | `data:text/plain,test#%3Cfoo%3E%20%3Cbar%3E` | `data:text/plain,test#%3Cfoo%3E%20%3Cbar%3E` | *failure* | *failure* |
 | characters outside the RFC 3986+3987 grammar | `about:blank#<foo> <bar>` | *none* | `about:blank#%3Cfoo%3E%20%3Cbar%3E` | `about:blank#%3Cfoo%3E%20%3Cbar%3E` | *failure* | *failure* |
-| non-ASCII or percent-encoded host | `http://%ef%b7%90zyx.com` | `http://other.com/` | *failure* | *failure* | `http://%ef%b7%90zyx.com` | `http://%ef%b7%90zyx.com` |
-| non-ASCII or percent-encoded host | `https://%EF%BF%BD` | *none* | *failure* | *failure* | `https://%ef%bf%bd` | `https://%EF%BF%BD` |
-| non-ASCII or percent-encoded host | `http://%ef%bc%85%ef%bc%94%ef%bc%91.com` | `http://other.com/` | *failure* | *failure* | `http://%ef%bc%85%ef%bc%94%ef%bc%91.com` | `http://%ef%bc%85%ef%bc%94%ef%bc%91.com` |
-| non-ASCII or percent-encoded host | `http://%ef%bc%85%ef%bc%90%ef%bc%90.com` | `http://other.com/` | *failure* | *failure* | `http://%ef%bc%85%ef%bc%90%ef%bc%90.com` | `http://%ef%bc%85%ef%bc%90%ef%bc%90.com` |
+| non-ASCII or percent-encoded host | `http://%ef%b7%90zyx.com` | `http://other.com/` | *failure* | *failure* | `http://%EF%B7%90zyx.com` | `http://%ef%b7%90zyx.com` |
+| non-ASCII or percent-encoded host | `https://%EF%BF%BD` | *none* | *failure* | *failure* | `https://%EF%BF%BD` | `https://%EF%BF%BD` |
+| non-ASCII or percent-encoded host | `http://%ef%bc%85%ef%bc%94%ef%bc%91.com` | `http://other.com/` | *failure* | *failure* | `http://%EF%BC%85%EF%BC%94%EF%BC%91.com` | `http://%ef%bc%85%ef%bc%94%ef%bc%91.com` |
+| non-ASCII or percent-encoded host | `http://%ef%bc%85%ef%bc%90%ef%bc%90.com` | `http://other.com/` | *failure* | *failure* | `http://%EF%BC%85%EF%BC%90%EF%BC%90.com` | `http://%ef%bc%85%ef%bc%90%ef%bc%90.com` |
 | non-ASCII or percent-encoded host | `sc://faß.ExAmPlE/` | *none* | `sc://fa%C3%9F.ExAmPlE/` | `sc://fa%C3%9F.ExAmPlE/` | `sc://xn--fa-hia.example/` | `sc://xn--fa-hia.example/` |
 | non-ASCII or percent-encoded host | `http://%25` | `http://other.com/` | *failure* | *failure* | `http://%25` | `http://%25` |
 | non-ASCII or percent-encoded host | `http://hello%00` | `http://other.com/` | *failure* | *failure* | `http://hello%00` | `http://hello%00` |
-| non-ASCII or percent-encoded host | `http://%30%78%63%30%2e%30%32%35%30.01%2e` | `http://other.com/` | `http://192.168.0.1` | `http://192.168.0.1/` | `http://%30%78%63%30%2e%30%32%35%30.01%2e` | `http://%30%78%63%30%2e%30%32%35%30.01%2e` |
+| non-ASCII or percent-encoded host | `http://%30%78%63%30%2e%30%32%35%30.01%2e` | `http://other.com/` | `http://192.168.0.1` | `http://192.168.0.1/` | `http://%30%78%63%30%2E%30%32%35%30.01%2E` | `http://%30%78%63%30%2e%30%32%35%30.01%2e` |
 | non-ASCII or percent-encoded host | `http://０Ｘｃ０．０２５０．０１` | `http://other.com/` | `http://192.168.0.1` | `http://192.168.0.1/` | `http://0xc0.0250.01` | `http://0xc0.0250.01` |
 | non-ASCII or percent-encoded host | `sc://ñ.test/` | *none* | `sc://%C3%B1.test/` | `sc://%C3%B1.test/` | `sc://xn--ida.test/` | `sc://xn--ida.test/` |
 | non-ASCII or percent-encoded host | `sc://%/` | *none* | `sc://%/` | `sc://%/` | *failure* | *failure* |
@@ -241,12 +241,12 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | non-ASCII or percent-encoded host | `http://ho%07st/` | *none* | *failure* | *failure* | `http://ho%07st/` | `http://ho%07st/` |
 | non-ASCII or percent-encoded host | `http://ho%08st/` | *none* | *failure* | *failure* | `http://ho%08st/` | `http://ho%08st/` |
 | non-ASCII or percent-encoded host | `http://ho%09st/` | *none* | *failure* | *failure* | `http://ho%09st/` | `http://ho%09st/` |
-| non-ASCII or percent-encoded host | `http://ho%0Ast/` | *none* | *failure* | *failure* | `http://ho%0ast/` | `http://ho%0Ast/` |
-| non-ASCII or percent-encoded host | `http://ho%0Bst/` | *none* | *failure* | *failure* | `http://ho%0bst/` | `http://ho%0Bst/` |
-| non-ASCII or percent-encoded host | `http://ho%0Cst/` | *none* | *failure* | *failure* | `http://ho%0cst/` | `http://ho%0Cst/` |
-| non-ASCII or percent-encoded host | `http://ho%0Dst/` | *none* | *failure* | *failure* | `http://ho%0dst/` | `http://ho%0Dst/` |
-| non-ASCII or percent-encoded host | `http://ho%0Est/` | *none* | *failure* | *failure* | `http://ho%0est/` | `http://ho%0Est/` |
-| non-ASCII or percent-encoded host | `http://ho%0Fst/` | *none* | *failure* | *failure* | `http://ho%0fst/` | `http://ho%0Fst/` |
+| non-ASCII or percent-encoded host | `http://ho%0Ast/` | *none* | *failure* | *failure* | `http://ho%0Ast/` | `http://ho%0Ast/` |
+| non-ASCII or percent-encoded host | `http://ho%0Bst/` | *none* | *failure* | *failure* | `http://ho%0Bst/` | `http://ho%0Bst/` |
+| non-ASCII or percent-encoded host | `http://ho%0Cst/` | *none* | *failure* | *failure* | `http://ho%0Cst/` | `http://ho%0Cst/` |
+| non-ASCII or percent-encoded host | `http://ho%0Dst/` | *none* | *failure* | *failure* | `http://ho%0Dst/` | `http://ho%0Dst/` |
+| non-ASCII or percent-encoded host | `http://ho%0Est/` | *none* | *failure* | *failure* | `http://ho%0Est/` | `http://ho%0Est/` |
+| non-ASCII or percent-encoded host | `http://ho%0Fst/` | *none* | *failure* | *failure* | `http://ho%0Fst/` | `http://ho%0Fst/` |
 | non-ASCII or percent-encoded host | `http://ho%10st/` | *none* | *failure* | *failure* | `http://ho%10st/` | `http://ho%10st/` |
 | non-ASCII or percent-encoded host | `http://ho%11st/` | *none* | *failure* | *failure* | `http://ho%11st/` | `http://ho%11st/` |
 | non-ASCII or percent-encoded host | `http://ho%12st/` | *none* | *failure* | *failure* | `http://ho%12st/` | `http://ho%12st/` |
@@ -257,46 +257,46 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | non-ASCII or percent-encoded host | `http://ho%17st/` | *none* | *failure* | *failure* | `http://ho%17st/` | `http://ho%17st/` |
 | non-ASCII or percent-encoded host | `http://ho%18st/` | *none* | *failure* | *failure* | `http://ho%18st/` | `http://ho%18st/` |
 | non-ASCII or percent-encoded host | `http://ho%19st/` | *none* | *failure* | *failure* | `http://ho%19st/` | `http://ho%19st/` |
-| non-ASCII or percent-encoded host | `http://ho%1Ast/` | *none* | *failure* | *failure* | `http://ho%1ast/` | `http://ho%1Ast/` |
-| non-ASCII or percent-encoded host | `http://ho%1Bst/` | *none* | *failure* | *failure* | `http://ho%1bst/` | `http://ho%1Bst/` |
-| non-ASCII or percent-encoded host | `http://ho%1Cst/` | *none* | *failure* | *failure* | `http://ho%1cst/` | `http://ho%1Cst/` |
-| non-ASCII or percent-encoded host | `http://ho%1Dst/` | *none* | *failure* | *failure* | `http://ho%1dst/` | `http://ho%1Dst/` |
-| non-ASCII or percent-encoded host | `http://ho%1Est/` | *none* | *failure* | *failure* | `http://ho%1est/` | `http://ho%1Est/` |
-| non-ASCII or percent-encoded host | `http://ho%1Fst/` | *none* | *failure* | *failure* | `http://ho%1fst/` | `http://ho%1Fst/` |
+| non-ASCII or percent-encoded host | `http://ho%1Ast/` | *none* | *failure* | *failure* | `http://ho%1Ast/` | `http://ho%1Ast/` |
+| non-ASCII or percent-encoded host | `http://ho%1Bst/` | *none* | *failure* | *failure* | `http://ho%1Bst/` | `http://ho%1Bst/` |
+| non-ASCII or percent-encoded host | `http://ho%1Cst/` | *none* | *failure* | *failure* | `http://ho%1Cst/` | `http://ho%1Cst/` |
+| non-ASCII or percent-encoded host | `http://ho%1Dst/` | *none* | *failure* | *failure* | `http://ho%1Dst/` | `http://ho%1Dst/` |
+| non-ASCII or percent-encoded host | `http://ho%1Est/` | *none* | *failure* | *failure* | `http://ho%1Est/` | `http://ho%1Est/` |
+| non-ASCII or percent-encoded host | `http://ho%1Fst/` | *none* | *failure* | *failure* | `http://ho%1Fst/` | `http://ho%1Fst/` |
 | non-ASCII or percent-encoded host | `http://ho%20st/` | *none* | *failure* | *failure* | `http://ho%20st/` | `http://ho%20st/` |
 | non-ASCII or percent-encoded host | `http://ho%23st/` | *none* | *failure* | *failure* | `http://ho%23st/` | `http://ho%23st/` |
 | non-ASCII or percent-encoded host | `http://ho%25st/` | *none* | *failure* | *failure* | `http://ho%25st/` | `http://ho%25st/` |
-| non-ASCII or percent-encoded host | `http://ho%2Fst/` | *none* | *failure* | *failure* | `http://ho%2fst/` | `http://ho%2Fst/` |
-| non-ASCII or percent-encoded host | `http://ho%3Ast/` | *none* | *failure* | *failure* | `http://ho%3ast/` | `http://ho%3Ast/` |
-| non-ASCII or percent-encoded host | `http://ho%3Cst/` | *none* | *failure* | *failure* | `http://ho%3cst/` | `http://ho%3Cst/` |
-| non-ASCII or percent-encoded host | `http://ho%3Est/` | *none* | *failure* | *failure* | `http://ho%3est/` | `http://ho%3Est/` |
-| non-ASCII or percent-encoded host | `http://ho%3Fst/` | *none* | *failure* | *failure* | `http://ho%3fst/` | `http://ho%3Fst/` |
+| non-ASCII or percent-encoded host | `http://ho%2Fst/` | *none* | *failure* | *failure* | `http://ho%2Fst/` | `http://ho%2Fst/` |
+| non-ASCII or percent-encoded host | `http://ho%3Ast/` | *none* | *failure* | *failure* | `http://ho%3Ast/` | `http://ho%3Ast/` |
+| non-ASCII or percent-encoded host | `http://ho%3Cst/` | *none* | *failure* | *failure* | `http://ho%3Cst/` | `http://ho%3Cst/` |
+| non-ASCII or percent-encoded host | `http://ho%3Est/` | *none* | *failure* | *failure* | `http://ho%3Est/` | `http://ho%3Est/` |
+| non-ASCII or percent-encoded host | `http://ho%3Fst/` | *none* | *failure* | *failure* | `http://ho%3Fst/` | `http://ho%3Fst/` |
 | non-ASCII or percent-encoded host | `http://ho%40st/` | *none* | *failure* | *failure* | `http://ho%40st/` | `http://ho%40st/` |
-| non-ASCII or percent-encoded host | `http://ho%5Bst/` | *none* | *failure* | *failure* | `http://ho%5bst/` | `http://ho%5Bst/` |
-| non-ASCII or percent-encoded host | `http://ho%5Cst/` | *none* | *failure* | *failure* | `http://ho%5cst/` | `http://ho%5Cst/` |
-| non-ASCII or percent-encoded host | `http://ho%5Dst/` | *none* | *failure* | *failure* | `http://ho%5dst/` | `http://ho%5Dst/` |
-| non-ASCII or percent-encoded host | `http://ho%7Cst/` | *none* | *failure* | *failure* | `http://ho%7cst/` | `http://ho%7Cst/` |
-| non-ASCII or percent-encoded host | `http://ho%7Fst/` | *none* | *failure* | *failure* | `http://ho%7fst/` | `http://ho%7Fst/` |
+| non-ASCII or percent-encoded host | `http://ho%5Bst/` | *none* | *failure* | *failure* | `http://ho%5Bst/` | `http://ho%5Bst/` |
+| non-ASCII or percent-encoded host | `http://ho%5Cst/` | *none* | *failure* | *failure* | `http://ho%5Cst/` | `http://ho%5Cst/` |
+| non-ASCII or percent-encoded host | `http://ho%5Dst/` | *none* | *failure* | *failure* | `http://ho%5Dst/` | `http://ho%5Dst/` |
+| non-ASCII or percent-encoded host | `http://ho%7Cst/` | *none* | *failure* | *failure* | `http://ho%7Cst/` | `http://ho%7Cst/` |
+| non-ASCII or percent-encoded host | `http://ho%7Fst/` | *none* | *failure* | *failure* | `http://ho%7Fst/` | `http://ho%7Fst/` |
 | non-ASCII or percent-encoded host | `` 'sc://\x01\x02\x03\x04\x05\x06\x07\x08\x0b\x0c\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f\x7f!"$%&\'()*+,-.;=_`{}~/' `` | *none* | `` sc://%01%02%03%04%05%06%07%08%0B%0C%0E%0F%10%11%12%13%14%15%16%17%18%19%1A%1B%1C%1D%1E%1F%7F!"$%&'()*+,-.;=_`{}~/ `` | `` sc://%01%02%03%04%05%06%07%08%0B%0C%0E%0F%10%11%12%13%14%15%16%17%18%19%1A%1B%1C%1D%1E%1F%7F!"$%&'()*+,-.;=_`{}~/ `` | *failure* | *failure* |
 | non-ASCII or percent-encoded host | `ftp://example.com%80/` | *none* | *failure* | *failure* | `ftp://example.com%80/` | `ftp://example.com%80/` |
-| non-ASCII or percent-encoded host | `ftp://example.com%A0/` | *none* | *failure* | *failure* | `ftp://example.com%a0/` | `ftp://example.com%A0/` |
+| non-ASCII or percent-encoded host | `ftp://example.com%A0/` | *none* | *failure* | *failure* | `ftp://example.com%A0/` | `ftp://example.com%A0/` |
 | non-ASCII or percent-encoded host | `https://example.com%80/` | *none* | *failure* | *failure* | `https://example.com%80/` | `https://example.com%80/` |
-| non-ASCII or percent-encoded host | `https://example.com%A0/` | *none* | *failure* | *failure* | `https://example.com%a0/` | `https://example.com%A0/` |
-| non-ASCII or percent-encoded host | `ftp://%e2%98%83` | *none* | `ftp://xn--n3h` | `ftp://xn--n3h/` | `ftp://%e2%98%83` | `ftp://%e2%98%83` |
-| non-ASCII or percent-encoded host | `https://%e2%98%83` | *none* | `https://xn--n3h` | `https://xn--n3h/` | `https://%e2%98%83` | `https://%e2%98%83` |
-| non-ASCII or percent-encoded host | `file://%43%3A` | *none* | *failure* | *failure* | `file://%43%3a` | `file://%43%3A` |
-| non-ASCII or percent-encoded host | `file://%43%7C` | *none* | *failure* | *failure* | `file://%43%7c` | `file://%43%7C` |
-| non-ASCII or percent-encoded host | `file://C%7C` | *none* | *failure* | *failure* | `file://c%7c` | `file://C%7C` |
-| non-ASCII or percent-encoded host | `file://%43%7C/` | *none* | *failure* | *failure* | `file://%43%7c/` | `file://%43%7C/` |
-| non-ASCII or percent-encoded host | `https://%43%7C/` | *none* | *failure* | *failure* | `https://%43%7c/` | `https://%43%7C/` |
+| non-ASCII or percent-encoded host | `https://example.com%A0/` | *none* | *failure* | *failure* | `https://example.com%A0/` | `https://example.com%A0/` |
+| non-ASCII or percent-encoded host | `ftp://%e2%98%83` | *none* | `ftp://xn--n3h` | `ftp://xn--n3h/` | `ftp://%E2%98%83` | `ftp://%e2%98%83` |
+| non-ASCII or percent-encoded host | `https://%e2%98%83` | *none* | `https://xn--n3h` | `https://xn--n3h/` | `https://%E2%98%83` | `https://%e2%98%83` |
+| non-ASCII or percent-encoded host | `file://%43%3A` | *none* | *failure* | *failure* | `file://%43%3A` | `file://%43%3A` |
+| non-ASCII or percent-encoded host | `file://%43%7C` | *none* | *failure* | *failure* | `file://%43%7C` | `file://%43%7C` |
+| non-ASCII or percent-encoded host | `file://C%7C` | *none* | *failure* | *failure* | `file://c%7C` | `file://C%7C` |
+| non-ASCII or percent-encoded host | `file://%43%7C/` | *none* | *failure* | *failure* | `file://%43%7C/` | `file://%43%7C/` |
+| non-ASCII or percent-encoded host | `https://%43%7C/` | *none* | *failure* | *failure* | `https://%43%7C/` | `https://%43%7C/` |
 | non-ASCII or percent-encoded host | `sc://ñ` | *none* | `sc://%C3%B1` | `sc://%C3%B1` | `sc://xn--ida` | `sc://xn--ida` |
 | non-ASCII or percent-encoded host | `sc://ñ?x` | *none* | `sc://%C3%B1?x` | `sc://%C3%B1?x` | `sc://xn--ida?x` | `sc://xn--ida?x` |
 | non-ASCII or percent-encoded host | `sc://ñ#x` | *none* | `sc://%C3%B1#x` | `sc://%C3%B1#x` | `sc://xn--ida#x` | `sc://xn--ida#x` |
-| non-ASCII or percent-encoded host | `file://a%C2%ADb/p` | *none* | `file://ab/p` | `file://ab/p` | `file://a%c2%adb/p` | `file://a%C2%ADb/p` |
-| non-ASCII or percent-encoded host | `file://%C2%AD/p` | *none* | *failure* | *failure* | `file://%c2%ad/p` | `file://%C2%AD/p` |
+| non-ASCII or percent-encoded host | `file://a%C2%ADb/p` | *none* | `file://ab/p` | `file://ab/p` | `file://a%C2%ADb/p` | `file://a%C2%ADb/p` |
+| non-ASCII or percent-encoded host | `file://%C2%AD/p` | *none* | *failure* | *failure* | `file://%C2%AD/p` | `file://%C2%AD/p` |
 | non-ASCII or percent-encoded host | `` foo://!"$%&'()*+,-.;=_`{}~/ `` | *none* | `` foo://!"$%&'()*+,-.;=_`{}~/ `` | `` foo://!"$%&'()*+,-.;=_`{}~/ `` | *failure* | *failure* |
-| non-ASCII or percent-encoded host | `https://a%C2%ADb/` | *none* | `https://ab/` | `https://ab/` | `https://a%c2%adb/` | `https://a%C2%ADb/` |
-| non-ASCII or percent-encoded host | `https://%C2%AD/` | *none* | *failure* | *failure* | `https://%c2%ad/` | `https://%C2%AD/` |
+| non-ASCII or percent-encoded host | `https://a%C2%ADb/` | *none* | `https://ab/` | `https://ab/` | `https://a%C2%ADb/` | `https://a%C2%ADb/` |
+| non-ASCII or percent-encoded host | `https://%C2%AD/` | *none* | *failure* | *failure* | `https://%C2%AD/` | `https://%C2%AD/` |
 | special scheme without an authority | `http:foo.com` | `http://example.org/foo/bar` | `http://example.org/foo/foo.com` | `http://example.org/foo/foo.com` | `http:foo.com` | `http:foo.com` |
 | special scheme without an authority | `http::@c:29` | `http://example.org/foo/bar` | `http://example.org/foo/:@c:29` | `http://example.org/foo/:@c:29` | `http::@c:29` | `http::@c:29` |
 | special scheme without an authority | `http:/example.com/` | `http://example.org/foo/bar` | `http://example.org/example.com/` | `http://example.org/example.com/` | `http:/example.com/` | `http:/example.com/` |
@@ -353,7 +353,7 @@ Every case where the standards agree and yarl, in either mode, does not. A chang
 | special scheme without an authority | `file:.//p` | *none* | `file:////p` | `file:////p` | `file:/p` | `file:/p` |
 | special scheme without an authority | `file:/.//p` | *none* | `file:////p` | `file:////p` | `file:/.//p` | `file://p` |
 | numeric host that is not a dotted quad | `http://192.0x00A80001` | *none* | `http://192.168.0.1` | `http://192.168.0.1/` | `http://192.0x00a80001` | `http://192.0x00A80001` |
-| numeric host that is not a dotted quad | `http://%30%78%63%30%2e%30%32%35%30.01` | `http://other.com/` | `http://192.168.0.1` | `http://192.168.0.1/` | `http://%30%78%63%30%2e%30%32%35%30.01` | `http://%30%78%63%30%2e%30%32%35%30.01` |
+| numeric host that is not a dotted quad | `http://%30%78%63%30%2e%30%32%35%30.01` | `http://other.com/` | `http://192.168.0.1` | `http://192.168.0.1/` | `http://%30%78%63%30%2E%30%32%35%30.01` | `http://%30%78%63%30%2e%30%32%35%30.01` |
 | numeric host that is not a dotted quad | `http://192.168.0.257` | `http://other.com/` | *failure* | *failure* | `http://192.168.0.257` | `http://192.168.0.257` |
 | numeric host that is not a dotted quad | `http://192.168.257` | `http://other.com/` | `http://192.168.1.1` | `http://192.168.1.1/` | `http://192.168.257` | `http://192.168.257` |
 | numeric host that is not a dotted quad | `http://256` | `http://other.com/` | `http://0.0.1.0` | `http://0.0.1.0/` | `http://256` | `http://256` |

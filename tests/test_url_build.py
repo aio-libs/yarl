@@ -498,15 +498,15 @@ def test_build_percent_encoded() -> None:
         fragment="f%2d",
         mode="rfc",
     )
-    assert str(u) == "http://u%252d:p%252d@%2d.org/%252d?k%252d=v%252d#f%252d"
-    assert u.raw_host == "%2d.org"
-    assert u.host == "%2d.org"
+    assert str(u) == "http://u%252d:p%252d@%2D.org/%252d?k%252d=v%252d#f%252d"
+    assert u.raw_host == "%2D.org"
+    assert u.host == "%2D.org"
     assert u.raw_user == "u%252d"
     assert u.user == "u%2d"
     assert u.raw_password == "p%252d"
     assert u.password == "p%2d"
-    assert u.raw_authority == "u%252d:p%252d@%2d.org"
-    assert u.authority == "u%2d:p%2d@%2d.org:80"
+    assert u.raw_authority == "u%252d:p%252d@%2D.org"
+    assert u.authority == "u%2d:p%2d@%2D.org:80"
     assert u.raw_path == "/%252d"
     assert u.path == "/%2d"
     assert u.query == {"k%2d": "v%2d"}
@@ -527,15 +527,15 @@ def test_build_percent_encoded_host_whatwg() -> None:
 
 def test_build_with_authority_percent_encoded() -> None:
     u = URL.build(scheme="http", authority="u%2d:p%2d@%2d.org", mode="rfc")
-    assert str(u) == "http://u%252d:p%252d@%2d.org"
-    assert u.raw_host == "%2d.org"
-    assert u.host == "%2d.org"
+    assert str(u) == "http://u%252d:p%252d@%2D.org"
+    assert u.raw_host == "%2D.org"
+    assert u.host == "%2D.org"
     assert u.raw_user == "u%252d"
     assert u.user == "u%2d"
     assert u.raw_password == "p%252d"
     assert u.password == "p%2d"
-    assert u.raw_authority == "u%252d:p%252d@%2d.org"
-    assert u.authority == "u%2d:p%2d@%2d.org:80"
+    assert u.raw_authority == "u%252d:p%252d@%2D.org"
+    assert u.authority == "u%2d:p%2d@%2D.org:80"
 
 
 def test_build_with_authority_percent_encoded_host_whatwg() -> None:
