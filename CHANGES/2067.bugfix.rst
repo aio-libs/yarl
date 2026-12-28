@@ -1,0 +1,3 @@
+Fixed RFC 3986-mode passwords percent-encoding literal colons; a ``:`` in
+the password is now kept as written, while an existing ``%3A`` stays encoded
+-- by :user:`feiiiiii5`.

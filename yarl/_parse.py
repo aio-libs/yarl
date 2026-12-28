@@ -6,7 +6,7 @@ import unicodedata
 from functools import lru_cache
 from urllib.parse import parse_qsl, scheme_chars
 
-from ._quoters import QUOTER, UNQUOTER_PLUS
+from ._quoters import PASSWORD_QUOTER, QUOTER, UNQUOTER_PLUS
 
 # Leading and trailing C0 control and space to be stripped per WHATWG spec.
 # == "".join([chr(i) for i in range(0, 0x20 + 1)])
@@ -316,13 +316,18 @@ def unsplit_result_empty(
     return f"{url}#{fragment}" if fragment or empty & EMPTY_FRAGMENT else url
 
 
-def quote_userinfo(value: str, whatwg: bool) -> str:
+def quote_userinfo(value: str, whatwg: bool, *, password: bool = False) -> str:
     """Encode a username or password that is not encoded.
 
     WHATWG mode also encodes ";" and "=", which are in the userinfo
     percent-encode set of the WHATWG URL Standard; RFC 3986 allows them.
+    In RFC 3986 mode a password may contain literal ":", which the generic
+    quoter would encode.
     """
-    value = QUOTER(value)
+    if password and not whatwg:
+        value = PASSWORD_QUOTER(value)
+    else:
+        value = QUOTER(value)
     if whatwg and (";" in value or "=" in value):
         value = value.replace(";", "%3B").replace("=", "%3D")
     return value
@@ -359,7 +364,7 @@ def make_netloc(
         elif encode:
             user = quote_userinfo(user, whatwg)
         if encode:
-            password = quote_userinfo(password, whatwg)
+            password = quote_userinfo(password, whatwg, password=True)
         user = f"{user}:{password}"
     elif user and encode:
         user = quote_userinfo(user, whatwg)

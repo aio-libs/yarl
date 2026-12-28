@@ -6,6 +6,11 @@ from ._quoting import _Quoter, _Unquoter
 
 QUOTER = _Quoter(requote=False)
 REQUOTER = _Quoter()
+# RFC 3986 userinfo allows ":" in the password (Section 3.2.1), so a literal
+# colon stays literal while an already-encoded "%3A" stays encoded. The
+# username keeps the generic quoters, which encode ":".
+PASSWORD_QUOTER = _Quoter(protected=":", requote=False)
+PASSWORD_REQUOTER = _Quoter(protected=":")
 PATH_QUOTER = _Quoter(safe="@:", protected="/+", requote=False)
 PATH_REQUOTER = _Quoter(safe="@:", protected=":/@!$&'()*+,;=")
 QUERY_QUOTER = _Quoter(safe="?/:@", protected="=+&;", qs=True, requote=False)
