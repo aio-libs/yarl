@@ -184,13 +184,14 @@ def _check_netloc(netloc: str) -> None:
             )
 
 
-@lru_cache  # match the same size as urlsplit
-def split_netloc(
-    netloc: str,
+def _split_netloc(
+    netloc: str, *, check_port_range: bool
 ) -> tuple[str | None, str | None, str | None, int | None]:
     """Split netloc into username, password, host and port.
 
-    An empty username is None, see split_netloc_rfc() for RFC 3986 mode.
+    The port range is checked only when check_port_range is set, as
+    RFC 3986 defines the port as *DIGIT without an upper bound while
+    the WHATWG URL Standard limits it to 65535.
     """
     if "@" not in netloc:
         username: str | None = None
@@ -230,9 +231,20 @@ def split_netloc(
     if not (port_str.isascii() and port_str.isdigit()):
         raise ValueError("Invalid URL: port can't be converted to integer")
     port = int(port_str)
-    if not (0 <= port <= 65535):
+    if check_port_range and not (0 <= port <= 65535):
         raise ValueError("Port out of range 0-65535")
     return username or None, password, hostname or None, port
+
+
+@lru_cache  # match the same size as urlsplit
+def split_netloc(
+    netloc: str,
+) -> tuple[str | None, str | None, str | None, int | None]:
+    """Split netloc into username, password, host and port.
+
+    An empty username is None, see split_netloc_rfc() for RFC 3986 mode.
+    """
+    return _split_netloc(netloc, check_port_range=True)
 
 
 @lru_cache
@@ -243,10 +255,11 @@ def split_netloc_rfc(
 
     As split_netloc(), but an empty username is "" when the netloc has
     userinfo, as RFC 3986 keeps an empty userinfo: "@h" and ":p@h" have the
-    username "". A separate cache keeps the single string key, which a mode
-    argument would turn into a tuple.
+    username "". The port is not range checked, as RFC 3986 defines it as
+    *DIGIT without an upper bound. A separate cache keeps the single string
+    key, which a mode argument would turn into a tuple.
     """
-    username, password, host, port = split_netloc(netloc)
+    username, password, host, port = _split_netloc(netloc, check_port_range=False)
     if username is None and "@" in netloc:
         username = ""
     return username, password, host, port
