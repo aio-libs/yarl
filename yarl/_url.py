@@ -2086,7 +2086,7 @@ class URL:
     def raw_name(self) -> str:
         """The last part of raw_parts."""
         parts = self.raw_parts
-        if not self._netloc:
+        if not (self._netloc or self._empty & EMPTY_AUTHORITY):
             return parts[-1]
         parts = parts[1:]
         return parts[-1] if parts else ""

@@ -1,0 +1,6 @@
+Fixed :attr:`~yarl.URL.raw_name` and :attr:`~yarl.URL.name` returning
+``"/"`` instead of ``""`` for URLs with an empty authority and an empty
+path (such as ``URL("sc://")`` and ``URL("//")``), which also caused
+:meth:`~yarl.URL.with_suffix` to append the suffix to ``"/"`` instead of
+raising :exc:`ValueError`
+-- by :user:`estevecastells`.

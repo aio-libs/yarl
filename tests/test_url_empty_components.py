@@ -7,6 +7,7 @@ distinct from "http://h/p", and "sc:///p" distinct from "sc:/p".
 import operator
 import pickle
 from collections.abc import Callable
+from typing import Literal
 
 import pytest
 
@@ -250,6 +251,54 @@ def test_raw_path_qs() -> None:
 def test_raw_parts_empty_authority() -> None:
     assert URL("sc://").raw_parts == ("/",)
     assert URL("sc:///a").raw_parts == ("/", "a")
+
+
+@pytest.mark.parametrize(
+    ("raw_url", "mode"),
+    [
+        ("sc://", "whatwg"),
+        ("sc://?q", "whatwg"),
+        ("sc://#f", "whatwg"),
+        ("//", "whatwg"),
+        ("sc://", "rfc"),
+        ("sc://:", "rfc"),
+        ("file://", "rfc"),
+        ("//", "rfc"),
+    ],
+)
+def test_raw_name_empty_authority(raw_url: str, mode: Literal["whatwg", "rfc"]) -> None:
+    url = URL(raw_url, mode=mode)
+    assert url.raw_parts == ("/",)
+    assert url.raw_name == ""
+    assert url.name == ""
+
+
+def test_raw_name_empty_authority_with_path() -> None:
+    assert URL("sc:///").raw_name == ""
+    assert URL("sc:///").name == ""
+    assert URL("sc:///a").raw_name == "a"
+    assert URL("sc:///a").name == "a"
+    assert URL("sc:///a%20b").raw_name == "a%20b"
+    assert URL("sc:///a%20b").name == "a b"
+
+
+@pytest.mark.parametrize(
+    ("raw_url", "mode"),
+    [
+        ("sc://", "whatwg"),
+        ("sc://?q", "whatwg"),
+        ("//", "whatwg"),
+        ("sc://", "rfc"),
+        ("sc://:", "rfc"),
+        ("file://", "rfc"),
+    ],
+)
+@pytest.mark.parametrize("suffix", [".txt", ""])
+def test_with_suffix_empty_authority(
+    raw_url: str, mode: Literal["whatwg", "rfc"], suffix: str
+) -> None:
+    with pytest.raises(ValueError, match="has an empty name"):
+        URL(raw_url, mode=mode).with_suffix(suffix)
 
 
 def test_origin_drops_empty_components() -> None:
