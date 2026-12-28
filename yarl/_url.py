@@ -958,7 +958,7 @@ def build_pre_encoded_url(
         self._netloc = authority
     elif host:
         if port is not None:
-            port = None if port == DEFAULT_PORTS.get(scheme) else port
+            port = None if port == DEFAULT_PORTS.get(scheme.lower()) else port
         if user is None and password is None:
             self._netloc = host if port is None else f"{host}:{port}"
         else:
@@ -1293,7 +1293,7 @@ class URL:
 
         if _host is not None:
             if port is not None:
-                port = None if port == DEFAULT_PORTS.get(scheme) else port
+                port = None if port == DEFAULT_PORTS.get(scheme.lower()) else port
             if user is None and password is None:
                 self._netloc = _host if port is None else f"{_host}:{port}"
             else:
@@ -1390,7 +1390,7 @@ class URL:
         else:
             path = self._path
         if (port := self.explicit_port) is not None and port == DEFAULT_PORTS.get(
-            self._scheme
+            self._scheme.lower()
         ):
             # port normalization - using None for default ports to remove from rendering
             # https://datatracker.ietf.org/doc/html/rfc3986.html#section-6.2.3
@@ -1416,7 +1416,7 @@ class URL:
         else:
             path = self._path
         if (port := self.explicit_port) is not None and port == DEFAULT_PORTS.get(
-            self._scheme
+            self._scheme.lower()
         ):
             host = self.host_subcomponent
             netloc = make_netloc(self.raw_user, self.raw_password, host, None)
@@ -1606,7 +1606,7 @@ class URL:
             # using the default port unless its a relative URL
             # which does not have an implicit port / default port
             return self._netloc != ""
-        return explicit == DEFAULT_PORTS.get(self._scheme)
+        return explicit == DEFAULT_PORTS.get(self._scheme.lower())
 
     def origin(self) -> "URL":
         """Return an URL with scheme, host and port parts only.
@@ -1894,7 +1894,7 @@ class URL:
         if ":" in raw and raw[-1] != "]":
             raw = f"[{raw}]"
         port = self.explicit_port
-        if port is None or port == DEFAULT_PORTS.get(self._scheme):
+        if port is None or port == DEFAULT_PORTS.get(self._scheme.lower()):
             return raw
         return f"{raw}:{port}"
 
@@ -1908,7 +1908,7 @@ class URL:
         """
         if (explicit_port := self.explicit_port) is not None:
             return explicit_port
-        return DEFAULT_PORTS.get(self._scheme)
+        return DEFAULT_PORTS.get(self._scheme.lower())
 
     @cached_property
     def explicit_port(self) -> int | None:

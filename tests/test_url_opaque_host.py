@@ -120,6 +120,25 @@ def test_build_uppercase_scheme() -> None:
     assert url.with_host("Ñ").host == "ñ"
 
 
+@pytest.mark.parametrize(
+    ("scheme", "port"),
+    [("HTTP", 80), ("HTTPS", 443), ("Ws", 80), ("WSS", 443), ("FTP", 21)],
+)
+def test_build_uppercase_scheme_default_port(scheme: str, port: int) -> None:
+    # The scheme is kept as given, but default port handling still applies.
+    url = URL.build(scheme=scheme, host="example.com", path="/")
+    assert url.port == port
+    assert url.explicit_port is None
+    assert url.is_default_port()
+    assert str(url) == f"{scheme}://example.com/"
+
+    url = URL.build(scheme=scheme, host="example.com", port=port, path="/")
+    assert url.port == port
+    assert url.explicit_port is None
+    assert url.is_default_port()
+    assert str(url) == f"{scheme}://example.com/"
+
+
 def test_build_encoded() -> None:
     assert str(URL.build(scheme="sc", host="Ñ", encoded=True)) == "sc://Ñ"
 
