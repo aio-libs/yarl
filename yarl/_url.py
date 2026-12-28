@@ -3265,31 +3265,49 @@ class URL:
 _DEFAULT_IDNA_SIZE = 256
 _DEFAULT_ENCODE_SIZE = 512
 
+# A label that the stdlib IDNA2003 fallback of _idna_encode() does not encode
+# as the WHATWG URL Standard does, so _idna_encode_labels() takes it through
+# Punycode instead. IDNA2008 rejects '"', "`", "{" and "}", which UTS #46
+# accepts without UseSTD3ASCIIRules as WHATWG uses it, and nameprep maps the
+# UTS #46 deviation characters "ß" to "ss" and "ς" to "σ", which name a
+# different host: WHATWG has "xn--fa-hia" for "faß", not "fass". The zero
+# width non-joiner and joiner deviate too but never get here, _encode_host()
+# rejects them with the other default-ignorable code points.
+# https://www.unicode.org/reports/tr46/#Deviations
+_NOT_IDNA2003_LABEL_RE = re.compile('["`{}\u00df\u03c2]')
+
 
 @lru_cache(_DEFAULT_IDNA_SIZE)
 def _idna_decode(raw: str) -> str:
     try:
         return idna.decode(raw.encode("ascii"))
     except UnicodeError:  # e.g. '::1'
-        if _WHATWG_ONLY_HOST_RE.search(raw):
-            # IDNA2008 rejects the whole host for one label with "{", see
-            # _idna_encode_labels().
-            return ".".join(map(_idna_decode_label, raw.split(".")))
-        return raw.encode("ascii").decode("idna")
+        # IDNA2008 rejects the whole host for one label it does not accept,
+        # as _idna_encode_labels() encodes it label by label.
+        return ".".join(map(_idna_decode_label, raw.split(".")))
 
 
 def _idna_decode_label(label: str) -> str:
-    """Decode a label of a host that has '"', "`", "{" or "}".
+    """Decode one label of a host that IDNA2008 rejected as a whole.
 
-    A label with them is decoded from Punycode without the IDNA checks, as
-    _idna_encode_labels() encodes it; IDNA2003 would map "faß{b}" to
-    "fass{b}" and fail to round-trip.
+    IDNA2008 decodes a label it accepts on its own, such as "xn--fa-hia" in
+    "-x.xn--fa-hia.example", which IDNA2003 would map to "fass" instead. One
+    it does not accept is decoded from Punycode without its checks when
+    UTS #46 keeps the result as written, as _idna_encode_labels() encodes
+    it; a label that is no A-label of such a result stays as it is.
     """
-    if not _WHATWG_ONLY_HOST_RE.search(label):
-        return _idna_decode(label)
+    try:
+        return idna.decode(label.encode("ascii"))
+    except UnicodeError:
+        pass
     if label[:4] == "xn--":
         try:
-            return label[4:].encode("ascii").decode("punycode")
+            decoded = label[4:].encode("ascii").decode("punycode")
+            if (
+                idna.uts46_remap(decoded, std3_rules=False, transitional=False)
+                == decoded
+            ):
+                return decoded
         except UnicodeError:
             pass
     return label
@@ -3309,24 +3327,24 @@ def _idna_encode(host: str) -> tuple[str, bool]:
             mapped = idna.uts46_remap(host, std3_rules=False, transitional=False)
         except UnicodeError:
             mapped = ""
-        if _WHATWG_ONLY_HOST_RE.search(mapped):
+        if _NOT_IDNA2003_LABEL_RE.search(mapped):
             return _idna_encode_labels(mapped), True
         return host.encode("idna").decode("ascii"), True
 
 
 def _idna_encode_labels(mapped: str) -> str:
-    """Encode a host mapped with UTS #46 that has '"', "`", "{" or "}".
+    """Encode a host mapped with UTS #46 label by label.
 
-    IDNA2008 rejects a label with them, which UTS #46 accepts without
-    UseSTD3ASCIIRules, as WHATWG uses it. Such a label is encoded with
-    Punycode, the other labels one by one; IDNA2003, the fallback for the
-    whole host, would turn "faß" into "fass" where WHATWG has "xn--fa-hia".
+    A label that IDNA2003 does not encode as the WHATWG URL Standard does,
+    see _NOT_IDNA2003_LABEL_RE, is encoded with Punycode; the other labels
+    go through _idna_encode() one by one, which keeps the ASCII ones as the
+    UTS #46 mapping left them.
     """
     return ".".join(
         label
         if label.isascii()
         else _idna_encode(label)[0]
-        if not _WHATWG_ONLY_HOST_RE.search(label)
+        if not _NOT_IDNA2003_LABEL_RE.search(label)
         else _punycode_label(label)
         for label in mapped.split(".")
     )
