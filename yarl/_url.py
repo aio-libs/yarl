@@ -1828,8 +1828,6 @@ class URL:
             # authority and octets that are not UTF-8, so that passing
             # the result to with_host() gives the same URL back.
             if "%25" in raw:
-                if ":" not in raw:
-                    return raw.replace("%25", "%")
                 address, _, zone = raw.partition("%25")
                 return f"{address}%{ZONE_ID_UNQUOTER(zone)}"
             return raw
