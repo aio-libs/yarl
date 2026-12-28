@@ -111,18 +111,26 @@ def _make_get_str_query(
 
         if query is None:
             return None
-        if not query:
-            return ""
         if type(query) is dict:
-            return get_str_query_from_sequence_iterable(query.items(), part_quoter)
+            return (
+                get_str_query_from_sequence_iterable(query.items(), part_quoter)
+                if query
+                else ""
+            )
         if type(query) is str or isinstance(query, str):
-            return query_quoter(query)
+            return query_quoter(query) if query else ""
         if isinstance(query, Mapping):
-            return get_str_query_from_sequence_iterable(query.items(), part_quoter)
+            return (
+                get_str_query_from_sequence_iterable(query.items(), part_quoter)
+                if query
+                else ""
+            )
         if isinstance(query, (bytes, bytearray, memoryview)):
             msg = "Invalid query type: bytes, bytearray and memoryview are forbidden"
             raise TypeError(msg)
         if isinstance(query, Sequence):
+            if not query:
+                return ""
             # We don't expect sequence values if we're given a list of pairs
             # already; only mappings like builtin `dict` which can't have the
             # same key pointing to multiple values are allowed to use

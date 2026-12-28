@@ -324,6 +324,27 @@ def test_with_query_memoryview() -> None:
 
 
 @pytest.mark.parametrize(
+    "invalid_query",
+    [
+        pytest.param(b"", id="empty-bytes"),
+        pytest.param(bytearray(), id="empty-bytearray"),
+        pytest.param(memoryview(b""), id="empty-memoryview"),
+        pytest.param(0, id="zero-int"),
+        pytest.param(False, id="false-bool"),
+        pytest.param(0.0, id="zero-float"),
+    ],
+)
+def test_query_methods_reject_falsy_invalid_types(invalid_query: object) -> None:
+    url = URL("http://example.com/?a=1")
+    with pytest.raises(TypeError):
+        url.with_query(invalid_query)  # type: ignore[call-overload]
+    with pytest.raises(TypeError):
+        url.extend_query(invalid_query)  # type: ignore[call-overload]
+    with pytest.raises(TypeError):
+        URL.build(scheme="http", host="example.com", query=invalid_query)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
     ("query", "expected"),
     [
         pytest.param([("key", "1;2;3")], "?key=1%3B2%3B3", id="tuple list semicolon"),

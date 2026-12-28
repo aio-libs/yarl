@@ -237,6 +237,23 @@ def test_update_query_rejects_invalid_type() -> None:
         url.update_query(42)  # type: ignore[call-overload]
 
 
+@pytest.mark.parametrize(
+    "invalid_query",
+    [
+        pytest.param(b"", id="empty-bytes"),
+        pytest.param(bytearray(), id="empty-bytearray"),
+        pytest.param(memoryview(b""), id="empty-memoryview"),
+        pytest.param(0, id="zero-int"),
+        pytest.param(False, id="false-bool"),
+        pytest.param(0.0, id="zero-float"),
+    ],
+)
+def test_update_query_rejects_falsy_invalid_types(invalid_query: object) -> None:
+    url = URL("http://example.com/?a=1")
+    with pytest.raises(TypeError):
+        url.update_query(invalid_query)  # type: ignore[call-overload]
+
+
 def test_update_query_with_sequence_of_pairs() -> None:
     url = URL("http://example.com")
     new_url = url.update_query([("a", "1"), ("b", "2")])

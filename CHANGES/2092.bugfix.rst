@@ -1,0 +1,7 @@
+Rejected falsy values of unsupported query types (such as ``b""``,
+``bytearray()``, ``memoryview(b"")``, ``0``, ``False``, and ``0.0``)
+with ``TypeError`` in :meth:`~yarl.URL.with_query`,
+:meth:`~yarl.URL.extend_query`, :meth:`~yarl.URL.update_query`, and
+:meth:`~yarl.URL.build`, instead of silently treating them as an empty
+query
+-- by :user:`kaushalrog`.
