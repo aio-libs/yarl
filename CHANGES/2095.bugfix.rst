@@ -1,0 +1,4 @@
+Fixed parsing of a port written with more than 4300 digits, such as a
+valid port with many leading zeros, which was rejected by the integer
+string conversion limit instead of being checked against the port range
+-- by :user:`mikemclintock`.

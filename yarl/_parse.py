@@ -229,7 +229,14 @@ def split_netloc(
     # decimal digits, so reject those before converting.
     if not (port_str.isascii() and port_str.isdigit()):
         raise ValueError("Invalid URL: port can't be converted to integer")
-    port = int(port_str)
+    # Strip leading zeros and check the length first, so int() never
+    # sees a huge digit string: Python refuses to convert more than
+    # 4300 digits, which would reject a valid port written with many
+    # leading zeros and mask the range error for an oversized port.
+    digits = port_str.lstrip("0")
+    if len(digits) > 5:
+        raise ValueError("Port out of range 0-65535")
+    port = int(digits) if digits else 0
     if not (0 <= port <= 65535):
         raise ValueError("Port out of range 0-65535")
     return username or None, password, hostname or None, port
