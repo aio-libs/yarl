@@ -376,6 +376,10 @@ def test_host_percent_encoding_non_ascii_relative() -> None:
 def test_host_ipv4_percent_unicode_sigma_whatwg() -> None:
     # Lowercasing before _whatwg_decoded_host() would map Greek Σ to final ς.
     assert URL("http://127.0.0.1%31ΟΣ1/").raw_host == "127.0.0.xn--111-bzcu"
+    assert URL("http://127.0.0.1%31Aé1/", mode="rfc") == URL(
+        "http://127.0.0.1%31aé1/", mode="rfc"
+    )
+    assert URL("http://127.0.0.1%2fAé1/", mode="rfc").raw_host == "127.0.0.1%2Faé1"
 
 
 def test_host_ipv6_zone_percent_encoding_case() -> None:

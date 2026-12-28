@@ -137,6 +137,7 @@ _NOT_WHATWG_DOMAIN_RE = re.compile(r"[^a-z0-9\-._~!$&'()*+,;=%\"`{}]|%(?![0-9a-f
 # Percent-encodings with at least one lowercase hex digit; RFC 3986 sections
 # 2.1 and 6.2.2.1 normalize percent-encoded hex digits to uppercase.
 _HOST_PCT_HEX_RE = re.compile(r"%(?:[0-9A-F][a-f]|[a-f][0-9A-Fa-f])")
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
 
 
 def _upper_match(match: re.Match[str]) -> str:
@@ -3914,9 +3915,8 @@ def _encode_host(
                 # (e.g. Greek Σ -> ς) cannot alter IDNA mapping.
                 raw = f"{host}{sep}{zone}"
                 whatwg_host = _whatwg_decoded_host(raw)
-                if raw.isascii():
-                    raw = raw.lower()
-                host = _HOST_PCT_HEX_RE.sub(_upper_match, raw)
+                lowered = raw.lower() if raw.isascii() else raw.translate(_ASCII_LOWER)
+                host = _HOST_PCT_HEX_RE.sub(_upper_match, lowered)
                 return host, whatwg_host, False
             return host, host, False
 
