@@ -1848,6 +1848,18 @@ bad for memorizing by humans.
       >>> URL('http://h/%D1%88/a%2Fb%3Ac').human_repr()
       'http://h/ш/a%2Fb%3Ac'
 
+   A ``%`` that starts no escape is written as it is, as the parser
+   keeps it, since ``%25`` would be the escape of a percent sign and
+   a different URL. An escape right after it stays encoded when
+   decoding it would complete a new escape:
+
+   .. doctest::
+
+      >>> URL('http://h/foo%2zbar?%GH').human_repr()
+      'http://h/foo%2zbar?%GH'
+      >>> URL('http://h/%2%31').human_repr()
+      'http://h/%2%31'
+
 .. _yarl-api-default-ports:
 
 Default port substitution
