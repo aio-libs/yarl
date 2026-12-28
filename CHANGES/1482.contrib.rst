@@ -1,0 +1,5 @@
+Added quoting tests that decoded strings, including values with
+``%``, round-trip through quote and unquote when requoting is
+disabled, and that the default requoter preserves the unquoted
+value
+-- by :user:`JohnyKid123`.

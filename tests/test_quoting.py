@@ -847,3 +847,66 @@ def test_unquote_runs(  # type: ignore[misc]
     unquoter: type[_Unquoter], kwargs: dict[str, Any], input: str, expected: str
 ) -> None:
     assert unquoter(**kwargs)(input) == expected
+
+
+# Issue 1482: quoting then unquoting must restore a decoded string.
+# The default quoter requotes, so a string that already contains
+# percent-escapes is not restored; requote=False is the encoder that
+# URL builders use for decoded values.
+_QUOTE_UNQUOTE_ROUNDTRIP = [
+    "%%1111",
+    "%22",
+    "%41",
+    "%",
+    "%%",
+    "%4%31",
+    "%zz",
+    "hello",
+    "a b",
+    "100%",
+    "a%b",
+    "%2F",
+    "/%41",
+    "%%1111%",
+    "\u00e9",
+    "\u6f22\u5b57",
+]
+
+
+@pytest.mark.parametrize("value", _QUOTE_UNQUOTE_ROUNDTRIP)
+def test_quote_unquote_roundtrip_without_requote(
+    quoter: type[_Quoter], unquoter: type[_Unquoter], value: str
+) -> None:
+    quoted = quoter(requote=False)(value)
+    assert unquoter()(quoted) == value
+
+
+@pytest.mark.parametrize(
+    ("value", "quoted", "unquoted"),
+    [
+        ("%%1111", "%25%1111", "%\x1111"),
+        ("%22", "%22", '"'),
+        ("%41", "A", "A"),
+        ("%4%31", "%2541", "%41"),
+        ("%%41", "%25A", "%A"),
+    ],
+)
+def test_default_requote_unquote_preserves_decoded_value(
+    quoter: type[_Quoter],
+    unquoter: type[_Unquoter],
+    value: str,
+    quoted: str,
+    unquoted: str,
+) -> None:
+    # Default requoting normalizes escapes, so the original spelling is
+    # not restored. The decoded value still matches unquoting the input.
+    assert quoter()(value) == quoted
+    assert unquoter()(quoted) == unquoted
+    assert unquoter()(value) == unquoted
+
+
+def test_quote_without_requote_encodes_issue_1482_strings(
+    quoter: type[_Quoter],
+) -> None:
+    assert quoter(requote=False)("%%1111") == "%25%251111"
+    assert quoter(requote=False)("%22") == "%2522"

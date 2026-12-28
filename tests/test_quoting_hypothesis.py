@@ -135,6 +135,49 @@ def test_quote_unquote_parameter_path_safe(  # type: ignore[misc]
     assert text_input == text_output
 
 
+# Decoded values, including percent signs, round-trip when the quoter
+# encodes "%" as "%25" instead of treating the input as already quoted.
+@example(text_input="%%1111")
+@example(text_input="%22")
+@example(text_input="%41")
+@example(text_input="%4%31")
+@given(text_input=st.text(alphabet=st.characters(codec="utf-8")))
+@pytest.mark.parametrize("quoter", quoters, ids=quoter_ids)
+@pytest.mark.parametrize("unquoter", unquoters, ids=unquoter_ids)
+def test_quote_unquote_roundtrip_without_requote(  # type: ignore[misc]
+    quoter: type[_PyQuoter],
+    unquoter: type[_PyUnquoter],
+    text_input: str,
+) -> None:
+    quote = quoter(requote=False)
+    unquote = unquoter()
+    text_quoted = quote(text_input)
+    note(f"text_quoted={text_quoted!r}")
+    text_output = unquote(text_quoted)
+    assert text_input == text_output
+
+
+@example(text_input="%%1111")
+@example(text_input="%22")
+@example(text_input="%41")
+@example(text_input="%4%31")
+@given(text_input=st.text(alphabet=st.characters(codec="utf-8")))
+@pytest.mark.parametrize("quoter", quoters, ids=quoter_ids)
+@pytest.mark.parametrize("unquoter", unquoters, ids=unquoter_ids)
+def test_requote_then_unquote_matches_unquote(  # type: ignore[misc]
+    quoter: type[_PyQuoter],
+    unquoter: type[_PyUnquoter],
+    text_input: str,
+) -> None:
+    # Requoting may uppercase leftover escapes, so compare after a
+    # second requote of each unquoted form.
+    quote = quoter()
+    unquote = unquoter()
+    quoted = quote(text_input)
+    note(f"quoted={quoted!r}")
+    assert quote(unquote(quoted)) == quote(unquote(text_input))
+
+
 # The unquoter configurations used by yarl itself, see yarl/_quoters.py
 UNQUOTER_KWARGS = [
     {},
