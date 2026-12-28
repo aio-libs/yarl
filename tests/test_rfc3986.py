@@ -360,6 +360,9 @@ def test_host_normalization(url: str, host: str) -> None:
         pytest.param("http://EX%2fmple.com/", "ex%2Fmple.com"),
         pytest.param("http://127.0.0.1%2fAB1/", "127.0.0.1%2Fab1"),
         pytest.param("http://127.0.0.1%2F1/", "127.0.0.1%2F1"),
+        pytest.param("http://[fe80::1%25%2f]/", "fe80::1%25%2F"),
+        pytest.param("http://[fe80:0::1%25%2f]/", "fe80:0::1%25%2F"),
+        pytest.param("http://[fe80::1%25Eth0%aF]/", "fe80::1%25Eth0%AF"),
     ],
 )
 def test_host_normalization_rfc_mode(url: str, host: str) -> None:
@@ -368,6 +371,19 @@ def test_host_normalization_rfc_mode(url: str, host: str) -> None:
 
 def test_host_percent_encoding_non_ascii_relative() -> None:
     assert URL("//café.%2f/").raw_host == "xn--caf-dma.%2F"
+
+
+def test_host_ipv4_percent_unicode_sigma_whatwg() -> None:
+    # Lowercasing before _whatwg_decoded_host() would map Greek Σ to final ς.
+    assert URL("http://127.0.0.1%31ΟΣ1/").raw_host == "127.0.0.xn--111-bzcu"
+
+
+def test_host_ipv6_zone_percent_encoding_case() -> None:
+    assert URL("http://[fe80::1%25%2f]/") == URL("http://[fe80::1%25%2F]/")
+    assert URL("http://[fe80::1%25%2f]/", mode="rfc") == URL(
+        "http://[fe80::1%25%2F]/", mode="rfc"
+    )
+    assert URL("http://[fe80::1%25Eth0%2f]/").raw_host == "fe80::1%25Eth0%2F"
 
 
 # Section 3.2.3: the port may be empty and may carry leading zeros.
