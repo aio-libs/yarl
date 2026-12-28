@@ -691,10 +691,76 @@ def test_quote_fastpath_pct(quoter: type[_Quoter]) -> None:
     assert s1 is s2
 
 
+def test_quote_fastpath_protected_pct(quoter: type[_Quoter]) -> None:
+    s1 = "/path%2Fto/three"
+    s2 = quoter(protected="/")(s1)
+    assert s1 is s2
+
+
 def test_quote_very_large_string(quoter: type[_Quoter]) -> None:
     # more than 8 KiB
     s = "abcфух%30%0a" * 1024
     assert quoter()(s) == "abc%D1%84%D1%83%D1%850%0A" * 1024
+
+
+@pytest.mark.parametrize(
+    ("safe", "protected", "keep_invalid_pct", "value", "expected"),
+    [
+        # Length under 8 KiB whose encoded output overflows the stack buffer.
+        ("", "", False, "\u65e5" * 1000, "%E6%97%A5" * 1000),
+        # Length above 16 KiB with a single leading or trailing unsafe char.
+        ("/", "", False, " " + "a" * 20_000, "%20" + "a" * 20_000),
+        ("/", "", False, "a" * 20_000 + " ", "a" * 20_000 + "%20"),
+        # UCS2 and UCS4 inputs with safe ASCII runs before and after non-ASCII.
+        (
+            "",
+            "",
+            False,
+            "a" * 100 + "\u65e5" + "b" * 100,
+            "a" * 100 + "%E6%97%A5" + "b" * 100,
+        ),
+        (
+            "",
+            "",
+            False,
+            "a" * 100 + "\U0001f600" + "b" * 100,
+            "a" * 100 + "%F0%9F%98%80" + "b" * 100,
+        ),
+        # Long requote with lone surrogate and kept invalid percent escape.
+        (
+            "",
+            "/",
+            True,
+            "a" * 4096 + "%\ud8002f" + "b" * 4096 + "%zz",
+            "a" * 4096 + "%2F" + "b" * 4096 + "%zz",
+        ),
+    ],
+    ids=[
+        "stack_to_heap_growth",
+        "over_16k_leading_unsafe",
+        "over_16k_trailing_unsafe",
+        "ucs2_ascii_runs",
+        "ucs4_ascii_runs",
+        "long_surrogate_and_keep_invalid_pct",
+    ],
+)
+def test_quote_large_and_multibyte_runs(
+    quoter: type[_Quoter],
+    safe: str,
+    protected: str,
+    keep_invalid_pct: bool,
+    value: str,
+    expected: str,
+) -> None:
+    assert (
+        quoter(safe=safe, protected=protected, keep_invalid_pct=keep_invalid_pct)(value)
+        == expected
+    )
+
+
+def test_quote_large_safe_returns_same_object(quoter: type[_Quoter]) -> None:
+    value = "a" * 20_000
+    assert quoter()(value) is value
 
 
 def test_space(quoter: type[_Quoter]) -> None:
