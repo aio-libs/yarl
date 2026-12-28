@@ -1,0 +1,4 @@
+Fixed ``with_query()`` and ``update_query()`` silently accepting empty
+``bytes`` and other empty values of invalid types; they now raise
+``TypeError`` like their non-empty counterparts
+-- by :user:`Jelly-RayTian`.

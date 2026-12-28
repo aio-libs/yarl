@@ -2557,7 +2557,15 @@ class URL:
 
         if in_query is None:
             query = ""
-        elif not in_query:
+        elif type(in_query) is dict and not in_query:
+            query = self._query
+        elif not in_query and (
+            type(in_query) in (str, list, tuple)
+            or (
+                not isinstance(in_query, (bytes, bytearray, memoryview))
+                and isinstance(in_query, (str, Mapping, Sequence))
+            )
+        ):
             query = self._query
         elif isinstance(in_query, Mapping):
             qm: MultiDict[QueryVariable] = MultiDict(self._parsed_query)

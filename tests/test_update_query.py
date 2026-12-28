@@ -323,6 +323,34 @@ def test_with_query_memoryview() -> None:
         url.with_query(memoryview(b"123"))
 
 
+@pytest.mark.parametrize("query", [b"", bytearray(), memoryview(b""), 0, False])
+def test_with_query_empty_invalid_type(query: object) -> None:
+    url = URL("http://example.com/?a=1")
+    with pytest.raises(TypeError, match="Invalid query type"):
+        url.with_query(query)  # type: ignore[call-overload]
+
+
+@pytest.mark.parametrize("query", [b"", bytearray(), memoryview(b""), 0, False])
+def test_update_query_empty_invalid_type(query: object) -> None:
+    url = URL("http://example.com/?a=1")
+    with pytest.raises(TypeError, match="Invalid query type"):
+        url.update_query(query)  # type: ignore[call-overload]
+
+
+@pytest.mark.parametrize("query", ["", [], (), {}, MultiDict()])
+def test_with_query_empty_valid_type(query: object) -> None:
+    url = URL("http://example.com/?a=1")
+    result = url.with_query(query)  # type: ignore[call-overload]
+    assert str(result) == "http://example.com/"
+
+
+@pytest.mark.parametrize("query", ["", [], (), {}, MultiDict()])
+def test_update_query_empty_valid_type(query: object) -> None:
+    url = URL("http://example.com/?a=1")
+    result = url.update_query(query)  # type: ignore[call-overload]
+    assert str(result) == "http://example.com/?a=1"
+
+
 @pytest.mark.parametrize(
     ("query", "expected"),
     [
