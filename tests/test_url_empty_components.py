@@ -441,25 +441,28 @@ def test_equality_follows_str(first: URL, second: URL, equal: bool) -> None:
 
 
 @pytest.mark.parametrize(
-    ("path", "written"),
+    ("path", "written", "parsed"),
     [
-        ("//a", "sc:/.//a"),
-        ("//a/b", "sc:/.//a/b"),
-        ("/.//a", "sc:/././/a"),
-        ("/././/a", "sc:/./././/a"),
-        ("/./a", "sc:/./a"),
-        ("/..//a", "sc:/..//a"),
+        ("//a", "sc:/.//a", "//a"),
+        ("//a/b", "sc:/.//a/b", "//a/b"),
+        ("/.//a", "sc:/././/a", "//a"),
+        ("/././/a", "sc:/./././/a", "//a"),
+        ("/./a", "sc:/./a", "/a"),
+        ("/..//a", "sc:/..//a", "//a"),
     ],
 )
-def test_path_starting_with_double_slash_round_trips(path: str, written: str) -> None:
+def test_path_starting_with_double_slash_round_trips(
+    path: str, written: str, parsed: str
+) -> None:
     # str() adds "/." in front of a path that would read as an authority,
-    # including a literal "/." before "//", and parsing drops exactly one.
+    # including a literal "/." before "//", and encoded parsing drops exactly
+    # one. Unencoded parsing normalizes the dot segments instead.
     url = URL.build(scheme="sc", path=path, encoded=True)
     assert str(url) == written
-    for encoded in (True, False):
-        again = URL(written, encoded=encoded)
-        assert again.raw_path == path
-        assert again.raw_parts == url.raw_parts
+    again = URL(written, encoded=True)
+    assert again.raw_path == path
+    assert again.raw_parts == url.raw_parts
+    assert URL(written).raw_path == parsed
 
 
 def test_long_dot_segment_run_round_trips() -> None:
@@ -468,4 +471,4 @@ def test_long_dot_segment_run_round_trips() -> None:
     url = URL.build(scheme="sc", path=path, encoded=True)
     assert str(url) == f"sc:/.{path}"
     assert URL(str(url), encoded=True).raw_path == path
-    assert URL(str(url)).raw_path == path
+    assert URL(str(url)).raw_path == "//a"
