@@ -1983,6 +1983,16 @@ def test_is_absolute_for_absolute_url() -> None:
     assert url.absolute
 
 
+@pytest.mark.parametrize("mode", [Mode.WHATWG, Mode.RFC])
+@pytest.mark.parametrize(
+    "value", ["file:///", "file:///tmp/example", "file:/tmp/example"]
+)
+def test_is_absolute_for_local_file_url(value: str, mode: Mode) -> None:
+    url = URL(value, mode=mode)
+    assert url.absolute
+    assert url.is_absolute()
+
+
 def test_is_non_absolute_for_empty_url() -> None:
     url = URL()
     assert not url.is_absolute()

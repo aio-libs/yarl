@@ -1700,11 +1700,8 @@ class URL:
         with //), False otherwise.
 
         """
-        # `netloc`` is an empty string for relative URLs
-        # Checking `netloc` is faster than checking `hostname`
-        # because `hostname` is a property that does some extra work
-        # to parse the host from the `netloc`
-        return self._netloc != ""
+        # Local file URLs can omit the host.
+        return self._netloc != "" or self._scheme == "file"
 
     @cached_property
     def scheme(self) -> str:

@@ -1214,6 +1214,8 @@ Absolute URL should start from either *scheme* or ``'//'``.
 
       >>> URL('http://example.com').absolute
       True
+      >>> URL('file:///').absolute
+      True
       >>> URL('//example.com').absolute
       True
       >>> URL('/path/to').absolute

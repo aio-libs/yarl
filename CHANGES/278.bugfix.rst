@@ -1,0 +1,1 @@
+Fixed ``URL.absolute`` and ``URL.is_absolute()`` returning ``False`` for local file URLs without a host -- by :user:`kaushalrog`.
