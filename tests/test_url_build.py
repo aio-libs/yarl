@@ -344,6 +344,17 @@ def test_build_with_authority_without_encoding() -> None:
         scheme="http", authority="foo:bar@host.com:8000", path="path", encoded=True
     )
     assert str(url) == "http://foo:bar@host.com:8000/path"
+    assert url.raw_path == "/path"
+    assert url.parts == ("/", "path")
+    assert url == URL("http://foo:bar@host.com:8000/path")
+
+
+def test_build_with_host_without_encoding_relative_path() -> None:
+    url = URL.build(scheme="http", host="host.com", path="a/b", encoded=True)
+    assert str(url) == "http://host.com/a/b"
+    assert url.raw_path == "/a/b"
+    assert url.parts == ("/", "a", "b")
+    assert url == URL("http://host.com/a/b")
 
 
 def test_build_with_authority_empty_host_no_scheme() -> None:

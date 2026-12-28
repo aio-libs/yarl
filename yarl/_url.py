@@ -968,7 +968,9 @@ def build_pre_encoded_url(
             self._netloc = make_netloc(user, password, host, port)
     else:
         self._netloc = ""
-    if path and not scheme and not self._netloc and ":" in path:
+    if path and self._netloc and path[0] != "/":
+        path = f"/{path}"
+    elif path and not scheme and not self._netloc and ":" in path:
         path = _encode_relative_colon(path, mode)
     self._path = path
     self._query = query_string
