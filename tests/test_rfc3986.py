@@ -303,7 +303,7 @@ RESERVED = ":/?#[]@!$&'()*+,;="
 RESERVED_DECODED = {
     "user": "",
     "path": "",
-    "query": ":/?@!$'()*,",
+    "query": ":/?@!$()*,",
     "fragment": ":/?@!$&'()*+,;=",
 }
 RESERVED_CASES = [

@@ -209,6 +209,51 @@ def test_user_empty_password_whatwg() -> None:
     assert url.password is None
 
 
+def test_whatwg_special_scheme_query_apostrophe_encoded() -> None:
+    # The WHATWG special-scheme query percent-encode set includes "'".
+    assert str(URL("http://host/?'")) == "http://host/?%27"
+    assert str(URL("http://host/?a'b")) == "http://host/?a%27b"
+    assert str(URL("http://host/?a%27b")) == "http://host/?a%27b"
+
+
+def test_whatwg_query_apostrophe_kept_outside_special_schemes() -> None:
+    # Non-special schemes and RFC 3986 mode keep "'" in the query.
+    assert str(URL("foo://host/?a'b")) == "foo://host/?a'b"
+    assert str(URL("http://host/?a'b", mode="rfc")) == "http://host/?a'b"
+
+
+def test_whatwg_special_scheme_query_apostrophe_builders() -> None:
+    url = URL.build(scheme="http", host="host", query_string="a'b")
+    assert url.raw_query_string == "a%27b"
+
+    url = URL.build(scheme="http", host="host", query={"q": "a'b"})
+    assert url.raw_query_string == "q=a%27b"
+
+    url = URL("http://host/").update_query({"q": "a'b"})
+    assert url.raw_query_string == "q=a%27b"
+
+    url = URL("foo://host/").update_query({"q": "a'b"})
+    assert url.raw_query_string == "q=a'b"
+
+    url = URL("http://host/").with_query({"q": "a'b"})
+    assert url.raw_query_string == "q=a%27b"
+
+    url = URL("http://host/?x=1").extend_query({"q": "a'b"})
+    assert url.raw_query_string == "x=1&q=a%27b"
+
+    url = URL.build(scheme="HTTP", host="host", query_string="a'b")
+    assert url.raw_query_string == "a%27b"
+
+
+def test_whatwg_special_scheme_query_apostrophe_transitions() -> None:
+    # Scheme/mode transitions and joins into a special scheme encode "'".
+    url = URL("foo://host/?a'b").with_scheme("http")
+    assert str(url) == "http://host/?a%27b"
+
+    url = URL("http://host/path").join(URL("?a'b"))
+    assert str(url) == "http://host/path?a%27b"
+
+
 def test_raw_host() -> None:
     url = URL("http://example.com")
     assert "example.com" == url.raw_host

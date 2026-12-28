@@ -1,0 +1,4 @@
+Encoded apostrophes as ``%27`` in queries of special-scheme URLs in WHATWG
+mode, as the WHATWG URL Standard's special-scheme query percent-encode set
+requires
+-- by :user:`feiiiiii5`.
