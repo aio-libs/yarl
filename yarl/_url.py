@@ -2208,12 +2208,18 @@ class URL:
             raise TypeError("Invalid scheme type")
         lower_scheme = scheme.lower()
         netloc = self._netloc
-        if not netloc and lower_scheme in SCHEME_REQUIRES_HOST:
-            msg = (
-                "scheme replacement is not allowed for "
-                f"relative URLs for the {lower_scheme} scheme"
-            )
-            raise ValueError(msg)
+        if lower_scheme in SCHEME_REQUIRES_HOST:
+            if not netloc:
+                msg = (
+                    "scheme replacement is not allowed for "
+                    f"relative URLs for the {lower_scheme} scheme"
+                )
+                raise ValueError(msg)
+            if self._mode is not _WHATWG and self.raw_host is None:
+                # Only RFC 3986 mode keeps an authority that has userinfo or
+                # a port and no host, under a scheme that does not need one.
+                # A move through _moved_parts() is checked there.
+                _check_missing_host(lower_scheme, self._mode)
         if lower_scheme == "file" or (self._scheme not in SPECIAL_SCHEMES and netloc):
             # A special scheme in WHATWG mode had its host parsed already, but
             # only for a file URL is "localhost" dropped, and the path of a
@@ -3558,16 +3564,20 @@ def _moved_parts(
     where the host is percent-decoded and lowercased and one that ends in a
     number is parsed as an IPv4 address. The opaque host of a non-special
     WHATWG URL is kept under another non-special scheme, and validated as a
-    domain under a special one. An RFC 3986 mode URL moved into WHATWG mode
-    also loses an empty password and an empty userinfo, see
+    domain under a special one, under none (a relative URL) and in RFC 3986
+    mode, which also rejects the characters only a WHATWG domain can have and
+    writes the "%" that WHATWG mode keeps in the userinfo as "%25". An
+    authority without a host is rejected where the scheme or the mode needs
+    one, see _check_missing_host(). An RFC 3986 mode URL moved into WHATWG
+    mode also loses an empty password and an empty userinfo, see
     _drop_empty_password(). A file URL also loses "localhost" and must not
     have userinfo or a port, see _check_whatwg_file_authority(), and reads a
     drive letter in the authority as the start of the path.
     """
     netloc = url._netloc
-    if mode is not _WHATWG:
-        return netloc, url._path, empty
     if not netloc:
+        if mode is not _WHATWG:
+            return netloc, url._path, empty
         if scheme == "file" and (
             url._path[:1] != "/" or "|" in url._path or "." in url._path
         ):
@@ -3583,6 +3593,27 @@ def _moved_parts(
             return "", path, empty
         return netloc, url._path, empty
     host = url.raw_host
+    if host is None:
+        # The authority has userinfo or a port but no host, which only
+        # RFC 3986 mode keeps, under a scheme that does not need one.
+        _check_missing_host(scheme, mode)
+    elif (mode is not _WHATWG or not scheme) and "[" not in netloc:
+        # RFC 3986 mode and a relative URL encode the host as a domain,
+        # which an opaque host was not, see _encode_opaque_host(). The host
+        # is kept as written, so this only checks it, as the builders do.
+        if _encode_host(host, True)[2] and mode is not _WHATWG:
+            # A WHATWG domain can have characters an RFC 3986 reg-name
+            # cannot, see _rfc_host_error().
+            raise ValueError(_rfc_host_error(host))
+    if mode is not _WHATWG:
+        if url._mode is _WHATWG and "%" in netloc and "@" in netloc:
+            # WHATWG mode keeps a "%" that starts no percent-encoded octet
+            # in the userinfo, RFC 3986 mode writes it as "%25", as REQUOTER
+            # does when it parses one.
+            userinfo, _, hostport = netloc.rpartition("@")
+            user, colon, password = userinfo.partition(":")
+            netloc = f"{REQUOTER(user)}{colon}{REQUOTER(password)}@{hostport}"
+        return netloc, url._path, empty
     if (scheme in SPECIAL_SCHEMES or "[" in netloc) and host:
         # The WHATWG host is cached with the encoding of the host. An opaque
         # host was not checked as a domain, see _encode_opaque_host().

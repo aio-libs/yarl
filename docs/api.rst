@@ -325,8 +325,10 @@ start a percent-encoded octet are allowed.
 :attr:`URL.host` decodes the non-ASCII characters. An IPv6 address in
 brackets is parsed as usual. RFC 3986 mode, the special schemes and a
 relative URL encode the host as a domain, and so does
-:meth:`URL.with_scheme` when it moves an opaque host to a special scheme,
-which raises :exc:`ValueError` for a host that is not a valid domain.
+:meth:`URL.with_scheme` when it moves an opaque host to a special scheme.
+Moving one to a relative URL or into RFC 3986 mode keeps the host as
+written and only checks it. Either way a host that is not a valid domain
+raises :exc:`ValueError`.
 
 .. doctest::
 
@@ -338,6 +340,10 @@ which raises :exc:`ValueError` for a host that is not a valid domain.
    URL('sc://xn--ida.example/', mode='rfc')
    >>> URL('sc://Ñ.Example/').with_scheme('http')
    URL('http://xn--ida.example/')
+   >>> URL('sc://a%b/').with_scheme('')
+   Traceback (most recent call last):
+     ...
+   ValueError: Host 'a%b' cannot contain '%' (at position 1)
 
 A URL whose scheme is not special keeps an empty path in both modes, also
 before a query or a fragment, as both standards write it: ``sc://h?q`` is
