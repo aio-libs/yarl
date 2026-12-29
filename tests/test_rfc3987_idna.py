@@ -177,11 +177,11 @@ def test_contextj_rejected() -> None:
     [
         pytest.param(
             "xn--a.com",
-            marks=diverges("invalid A-label accepted, .host raises later"),
+            marks=diverges("invalid A-label accepted"),
         ),
         pytest.param(
             "xn--d.tld",
-            marks=diverges("invalid A-label accepted, .host raises later"),
+            marks=diverges("invalid A-label accepted"),
         ),
     ],
 )

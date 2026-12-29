@@ -267,6 +267,55 @@ def test_invalid_idna_a_label_encoding() -> None:
     assert url.raw_host == "xn--d.tld"
 
 
+@pytest.mark.parametrize(
+    ("host", "encoded"),
+    [
+        ("-x.faß.example", "-x.xn--fa-hia.example"),
+        ("x-.faß.example", "x-.xn--fa-hia.example"),
+        ("ab--c.faß.example", "ab--c.xn--fa-hia.example"),
+        ("-x.ς.example", "-x.xn--3xa.example"),
+        ("-ß", "xn----qfa"),
+        ("-x.münchen.faß.example", "-x.xn--mnchen-3ya.xn--fa-hia.example"),
+    ],
+    ids=[
+        "leading-hyphen",
+        "trailing-hyphen",
+        "hyphens-in-third-and-fourth",
+        "final-sigma",
+        "single-label",
+        "mixed-labels",
+    ],
+)
+def test_idna_fallback_keeps_uts46_mapping(host: str, encoded: str) -> None:
+    """One label IDNA2008 rejects must not remap the rest of the host.
+
+    The stdlib IDNA2003 fallback runs nameprep, which maps ``ß`` to ``ss``
+    and ``ς`` to ``σ``, where the UTS #46 non-transitional mapping of the
+    WHATWG URL Standard keeps them in the Punycode label. Falling back for
+    the whole host named a different host than ``str(url)`` denotes to a
+    browser, e.g. ``-x.fass.example`` for ``https://-x.faß.example/``.
+    """
+    url = URL(f"https://{host}/")
+    assert url.raw_host == encoded
+    assert url.host == host
+    assert URL(str(url)) == url
+    with pytest.raises(ValueError, match="do not allow|IDNA2008"):
+        URL(f"https://{host}/", mode="rfc")
+
+
+@pytest.mark.parametrize("host", ["xn--d.tld", "xn--kba"])
+def test_idna_fallback_keeps_invalid_a_label(host: str) -> None:
+    """An A-label of no UTS #46 mapped label is kept as written.
+
+    ``xn--d`` is not Punycode at all and ``xn--kba`` decodes to the soft
+    hyphen, which UTS #46 maps to nothing, so neither names a host that
+    :meth:`~yarl.URL.with_host` would give back.
+    """
+    url = URL(f"http://{host}/")
+    assert url.raw_host == host
+    assert url.host == host
+
+
 def test_raw_host_non_ascii() -> None:
     url = URL("http://оун-упа.укр")
     assert "xn----8sb1bdhvc.xn--j1amh" == url.raw_host

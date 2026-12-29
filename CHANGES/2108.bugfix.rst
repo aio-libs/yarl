@@ -1,0 +1,11 @@
+Encoded the labels of a non-ASCII host that IDNA2008 rejects with the UTS #46
+mapping of the WHATWG URL Standard, one by one, instead of encoding the whole
+host with IDNA2003. IDNA2003 maps ``ß`` to ``ss`` and ``ς`` to ``σ``, so a
+single label that IDNA2008 rejects, such as one with a leading or trailing
+hyphen, renamed every other label of the host as well:
+``URL("https://-x.faß.example/")`` had the host ``-x.fass.example`` where a
+browser resolves ``-x.xn--fa-hia.example``. :attr:`~yarl.URL.host` decodes such
+a host label by label too, and no longer raises :exc:`UnicodeError` for a host
+whose A-label does not decode. RFC 3986 mode still rejects every host that
+IDNA2008 cannot encode
+-- by :user:`Samin061`.
