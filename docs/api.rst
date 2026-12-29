@@ -1269,6 +1269,14 @@ section generates a new :class:`URL` instance.
       Only one of ``query`` or ``query_string`` should be passed then ValueError
       will be raised.
 
+   .. note::
+
+      Unless ``encoded=True`` is passed, the host subcomponent of ``authority``
+      cannot contain ``/``, ``?``, ``#``, a backslash, a tab or a newline, the
+      characters that would make the serialized URL parse back to a different
+      host. A :exc:`ValueError` is raised for them, as for the ``host``
+      argument.
+
 .. method:: URL.with_scheme(scheme)
 
    Return a new URL with *scheme* replaced:
