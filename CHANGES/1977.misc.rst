@@ -1,0 +1,4 @@
+Added a regression test for an authority whose userinfo has brackets and
+whose host is empty, such as ``http://[::1]@``, which raised
+:exc:`IndexError` instead of :exc:`ValueError` before the userinfo
+encoding rework -- by :user:`Samin061`.
