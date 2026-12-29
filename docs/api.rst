@@ -153,6 +153,16 @@ without an authority, such as ``http:`` or ``http:?q``, is kept as a
 reference to a base for :meth:`URL.join` and is printed without ``//``.
 ``encoded=True`` keeps all of them, as it does not check the host.
 
+Since the text after the scheme is read back as the authority, such a URL
+can only keep the empty path or ``/``: ``http:a`` and ``http:/a`` are
+written out as they are and parsed again with ``a`` as the host. WHATWG mode
+therefore rejects a path without a host in :meth:`URL.build`,
+:meth:`URL.with_path`, :meth:`URL.joinpath`, ``/``, :meth:`URL.with_name`,
+:meth:`URL.join` and when a URL parsed in RFC 3986 mode is moved to WHATWG
+mode, also with ``encoded=True``. Only a reference without a path, such as
+``?q`` or ``#f``, can be joined with such a base. RFC 3986 mode keeps the
+path, as ``http:a`` is a URI with a rootless path there.
+
 .. doctest::
 
    >>> URL('http://?q')
@@ -167,6 +177,18 @@ reference to a base for :meth:`URL.join` and is printed without ``//``.
    Traceback (most recent call last):
      ...
    ValueError: Invalid URL: host is required for absolute urls with the http scheme
+   >>> URL.build(scheme='http', path='/path')
+   Traceback (most recent call last):
+     ...
+   ValueError: Invalid URL: host is required for absolute urls with the http scheme
+   >>> URL.build(scheme='http', path='/path', mode='rfc')
+   URL('http:/path', mode='rfc')
+   >>> URL('http:').join(URL('path'))
+   Traceback (most recent call last):
+     ...
+   ValueError: Invalid URL: host is required for absolute urls with the http scheme
+   >>> URL('http:?q').join(URL('#f'))
+   URL('http:?q#f')
 
 .. versionchanged:: 1.26
 
@@ -176,6 +198,15 @@ reference to a base for :meth:`URL.join` and is printed without ``//``.
    ``http:?q`` was printed as ``http://?q``. RFC 3986 mode rejects an empty
    authority for these schemes too; previously it rejected an empty host
    only next to userinfo or a port.
+
+.. versionchanged:: 1.26
+
+   WHATWG mode rejects a path given to :meth:`URL.build`, kept by a path
+   replacement or merged by :meth:`URL.join` for these schemes when there is
+   no host; previously ``URL.build(scheme='http', path='/path')`` and
+   ``URL('http:').join(URL('path'))`` gave a URL whose :attr:`URL.host` was
+   :data:`None` and whose :class:`str` was ``http:/path`` and ``http:path``,
+   which parse with ``path`` as the host.
 
 The same applies to :meth:`URL.join`. A reference with an empty authority,
 such as ``///a/b``, against a base with one of these schemes takes the host
