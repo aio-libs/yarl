@@ -2789,6 +2789,20 @@ def test_human_repr_non_printable() -> None:
     )
 
 
+def test_human_repr_host_control_chars() -> None:
+    # A percent-encoded host that decodes to control characters keeps
+    # them escaped in human_repr(), so they cannot add lines to the
+    # displayed or logged URL (RFC 3986 mode).
+    url = URL("http://1.2.3.4%2541%0D%0Ax2/", mode=Mode.RFC)
+    s = url.human_repr()
+    assert "\r" not in s
+    assert "\n" not in s
+    assert "\t" not in s
+    assert "\x00" not in s
+    assert s == "http://1.2.3.4%2541%0D%0Ax2/"
+    assert URL(s, mode=Mode.RFC) == url
+
+
 # relative
 
 

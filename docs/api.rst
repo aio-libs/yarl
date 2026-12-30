@@ -1839,6 +1839,10 @@ bad for memorizing by humans.
    ``str(url)``, since parsing does not accept a bare ``%`` zone
    separator.
 
+   An IPv4 host carrying a percent-encoded zone identifier is written
+   percent-encoded in the same way, so decoded control characters such
+   as line breaks cannot appear in the result.
+
    In the path, the escapes of ``/``, ``:``, ``@`` and the other
    reserved characters that a path can hold as written stay encoded,
    since decoding them would give a different URL:
