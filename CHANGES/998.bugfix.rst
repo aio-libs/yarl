@@ -1,0 +1,2 @@
+Decoded the IPv4 zone identifier consistently with the IPv6 one, keeping only the first ``%25`` as the RFC 6874 separator.
+-- by :user:`goodwill`.

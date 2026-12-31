@@ -1,0 +1,4 @@
+Kept percent-encoded hosts that decode to control characters, such as line
+breaks from ``%0D%0A``, escaped in ``URL.human_repr()`` so they can no
+longer add lines to displayed or logged URLs
+-- by :user:`pxys-io`.

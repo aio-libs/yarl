@@ -1828,8 +1828,6 @@ class URL:
             # authority and octets that are not UTF-8, so that passing
             # the result to with_host() gives the same URL back.
             if "%25" in raw:
-                if ":" not in raw:
-                    return raw.replace("%25", "%")
                 address, _, zone = raw.partition("%25")
                 return f"{address}%{ZONE_ID_UNQUOTER(zone)}"
             return raw
@@ -3124,6 +3122,12 @@ class URL:
             # An IPv6 zone identifier stays percent-encoded, which is the
             # only form the parser accepts.
             host = f"[{self.raw_host}]" if "%" in host else f"[{host}]"
+        elif host and ("%" in host or not host.isprintable()):
+            # An IPv4 host carrying a percent-encoded zone identifier stays
+            # percent-encoded (mirroring the IPv6 path), so decoded control
+            # characters such as line breaks from "%0D%0A" cannot add lines
+            # to the displayed or logged URL.
+            host = self.raw_host
         elif (
             self._scheme not in SPECIAL_SCHEMES
             and host
