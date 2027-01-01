@@ -1731,6 +1731,13 @@ def test_with_name_for_relative_path_starting_from_slash() -> None:
     assert url2.raw_parts == ("/", "b")
 
 
+def test_with_name_for_root_path() -> None:
+    url = URL("/").with_name("foo")
+
+    assert str(url) == "/foo"
+    assert url.raw_parts == ("/", "foo")
+
+
 def test_with_name_for_relative_path_starting_from_slash2() -> None:
     url = URL("/a/b")
     url2 = url.with_name("c")
