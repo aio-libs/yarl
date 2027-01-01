@@ -2711,6 +2711,8 @@ class URL:
             else:
                 parts[-1] = name
             parts[0] = ""  # replace leading '/'
+        elif parts == ["/"]:
+            parts.append(name)
         else:
             parts[-1] = name
             if parts[0] == "/":

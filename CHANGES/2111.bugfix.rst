@@ -1,0 +1,2 @@
+Kept the leading slash when replacing the name of a root-only path
+-- by :user:`barkya28`.
