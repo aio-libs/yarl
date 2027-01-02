@@ -1635,6 +1635,21 @@ def test_with_fragment_None() -> None:
     assert str(url2) == "http://example.com/path"
 
 
+@pytest.mark.parametrize("mode", [Mode.WHATWG, Mode.RFC])
+def test_with_fragment_empty(mode: Mode) -> None:
+    url = URL("http://example.com/path", mode=mode)
+    url2 = url.with_fragment("")
+    assert str(url2) == "http://example.com/path#"
+    assert url2.raw_fragment == ""
+    assert url2.fragment == ""
+    assert url2.with_fragment("") is url2
+    url3 = url2.with_fragment("frag")
+    assert str(url3) == "http://example.com/path#frag"
+    assert str(url3.with_fragment("")) == "http://example.com/path#"
+    assert str(url3.with_fragment(None)) == "http://example.com/path"
+    assert str(url2.with_fragment(None)) == "http://example.com/path"
+
+
 def test_with_fragment_None_matching() -> None:
     url = URL("http://example.com/path")
     url2 = url.with_fragment(None)

@@ -2640,24 +2640,31 @@ class URL:
 
         Autoencode fragment if needed.
 
-        Clear fragment to default if None is passed.
+        Clear fragment to default if None is passed. An empty string adds an
+        empty fragment.
 
         """
         # N.B. doesn't cleanup query/fragment
+        empty = self._empty
         if fragment is None:
             raw_fragment = ""
+            empty_fragment = False
         elif not isinstance(fragment, str):
             raise TypeError("Invalid fragment type")
         else:
             raw_fragment = (
                 WHATWG_FRAGMENT_QUOTER if self._mode is _WHATWG else FRAGMENT_QUOTER
             )(fragment)
-        if empty := self._empty:
-            if self._fragment == raw_fragment and not empty & EMPTY_FRAGMENT:
-                return self
-            empty &= ~EMPTY_FRAGMENT
-        elif self._fragment == raw_fragment:
+            empty_fragment = not fragment
+        if (
+            self._fragment == raw_fragment
+            and bool(empty & EMPTY_FRAGMENT) == empty_fragment
+        ):
             return self
+        if empty_fragment:
+            empty |= EMPTY_FRAGMENT
+        else:
+            empty &= ~EMPTY_FRAGMENT
         if "_join_path" in self._cache:
             # from_parts() may return a shared URL, which must not get it.
             url = from_parts_uncached(
