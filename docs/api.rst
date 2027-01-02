@@ -1578,7 +1578,8 @@ section generates a new :class:`URL` instance.
 
    Return a new URL with *fragment* replaced, auto-encode *fragment* if needed.
 
-   Clear *fragment* to default if ``None`` is passed.
+   Clear *fragment* to default if ``None`` is passed. An empty string keeps an
+   empty fragment.
 
    .. doctest::
 
@@ -1586,6 +1587,8 @@ section generates a new :class:`URL` instance.
       URL('http://example.com/path#anchor')
       >>> URL('http://example.com/path#frag').with_fragment('якір')
       URL('http://example.com/path#%D1%8F%D0%BA%D1%96%D1%80')
+      >>> URL('http://example.com/path#frag').with_fragment('')
+      URL('http://example.com/path#')
       >>> URL('http://example.com/path#frag').with_fragment(None)
       URL('http://example.com/path')
 

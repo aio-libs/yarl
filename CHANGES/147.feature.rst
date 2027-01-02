@@ -1,0 +1,2 @@
+Added support for setting an empty fragment with ``URL.with_fragment('')``, which produces a URL that ends with ``#``
+-- by :user:`casualperson-1`.
